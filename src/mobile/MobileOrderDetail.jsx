@@ -14,6 +14,7 @@
 // sınıflar `od-*`.
 
 import React from 'react';
+import { createPortal } from 'react-dom';
 import JsBarcode from 'jsbarcode';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getSettings } from '../api';
@@ -90,6 +91,7 @@ const I = {
   info: (s = 14) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85"><circle cx="12" cy="12" r="9" /><path d="M12 16v-4M12 8h.01" strokeLinecap="round" /></svg>),
   printer: (s = 19) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="7" rx="1" /></svg>),
   download: (s = 16) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>),
+  share: (s = 16) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V3m0 0-4 4m4-4 4 4M8 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2" /></svg>),
   close: (s = 18) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round"><path d="M5 5l14 14M19 5 5 19" /></svg>),
   photo: (s = 24) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="m21 15-5-5L5 21" /></svg>),
   bag: (s = 26) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" /><path d="M3 6h18" /><path d="M16 10a4 4 0 0 1-8 0" /></svg>),
@@ -149,13 +151,42 @@ function PhotoSlot({ qty, src, alt }) {
 // ─── Kargo barkodu (Code128) — tamamen istemci tarafı ────────────────────────
 // Web "Pazaryeri Siparişleri" ekranındaki (src/orders.jsx) BarcodeModal'ın mobil
 // karşılığı: cargoTrackingNumber'ı JsBarcode ile bir <canvas>'a Code128 olarak
-// çizer. Dış servis / Trendyol'a yazma YOK. Niimbot gibi etiket yazıcılarına
-// aktarmak için PNG indirilir; barkod okunabilirliği için ZORUNLU siyah/beyaz
-// (tema rengi UYGULANMAZ). Yazdırma, kurulu PWA (standalone) modunda window.open
-// çoğu zaman engellendiği için gizli bir <iframe> üzerinden tetiklenir.
+// çizer. Dış servis / Trendyol'a yazma YOK. Barkod okunabilirliği için ZORUNLU
+// siyah/beyaz (tema rengi UYGULANMAZ).
+//
+// iPhone'da ana ekrana eklenmiş uygulama (standalone PWA) iki yolu bozuyor, bu
+// yüzden KULLANILMAZ:
+//  • <a download> / data: URL ile indirme → resim geri dönüşü olmayan bir ekranda
+//    açılır, uygulama kapatılıp açılmadan çıkılamaz (WebKit bug 236943).
+//  • Gizli <iframe> içinden print() → iOS ya arkadaki sayfanın tamamını ya da
+//    boş sayfa basar.
+// Bunun yerine: görsel çizilir çizilmez PNG dosyası hazırlanır ve "Paylaş" iOS
+// paylaşım sayfasını açar (Görüntüyü Kaydet / Yazdır / Niimbot). Paylaşım sayfası
+// dokunuşla aynı anda açılmalı (Web Share kuralı), bu yüzden dosya ÖNCEDEN hazır.
+// Dosya paylaşımı olmayan tarayıcıda (masaüstü) düğme "PNG indir" olur. "Yazdır"
+// ana sayfanın kendisini basar: barkod body'ye taşınan, yalnız baskıda görünen
+// bir kağıda (.od-print-sheet) konur, @media print geri kalan her şeyi gizler.
+function pngFileFor(blob, ctn) {
+  return new File([blob], `kargo-${ctn}.png`, { type: 'image/png' });
+}
+
+function canShareFiles() {
+  try {
+    return typeof navigator !== 'undefined'
+      && typeof navigator.share === 'function'
+      && typeof navigator.canShare === 'function'
+      && navigator.canShare({ files: [new File([''], 'kargo.png', { type: 'image/png' })] });
+  } catch {
+    return false;
+  }
+}
+
 function BarcodeModal({ order, onClose }) {
   const canvasRef = React.useRef(null);
   const [error, setError] = React.useState(false);
+  // Çizilen barkodun PNG'si: baskı kağıdındaki <img> (data URL) ve paylaşım dosyası.
+  const [png, setPng] = React.useState(null); // { url, blob } | null
+  const [shareFiles] = React.useState(canShareFiles);
   const ctn = order?.cargoTrackingNumber || '';
 
   React.useEffect(() => {
@@ -165,9 +196,11 @@ function BarcodeModal({ order, onClose }) {
   }, [onClose]);
 
   React.useEffect(() => {
-    if (!canvasRef.current || !ctn) return;
+    setPng(null);
+    const canvas = canvasRef.current;
+    if (!canvas || !ctn) return undefined;
     try {
-      JsBarcode(canvasRef.current, ctn, {
+      JsBarcode(canvas, ctn, {
         format: 'CODE128',
         displayValue: true,   // numara çubukların altında
         fontSize: 18,
@@ -182,48 +215,43 @@ function BarcodeModal({ order, onClose }) {
       setError(false);
     } catch {
       setError(true);
+      return undefined;
     }
+    let alive = true;
+    try {
+      const url = canvas.toDataURL('image/png');
+      canvas.toBlob((blob) => {
+        if (alive && blob && url) setPng({ url, blob });
+      }, 'image/png');
+    } catch {
+      // Görsel alınamazsa düğmeler pasif kalır; ekrandaki barkod yine okunur.
+    }
+    return () => { alive = false; };
   }, [ctn]);
 
-  function handleDownload() {
-    const canvas = canvasRef.current;
-    if (!canvas || error) return;
-    const url = canvas.toDataURL('image/png');
+  // Dokunuşla AYNI anda çağrılır (öncesinde await yok): iOS paylaşım sayfasını
+  // yalnız doğrudan kullanıcı dokunuşunda açar.
+  function handleShare() {
+    if (!png || error) return;
+    const file = pngFileFor(png.blob, ctn);
+    if (shareFiles) {
+      // Kapatma (AbortError) ya da üst üste dokunuş hatası: indirmeye DÜŞME —
+      // iPhone uygulamasında indirme ekranı kilitler.
+      navigator.share({ files: [file] }).catch(() => {});
+      return;
+    }
+    const url = URL.createObjectURL(file);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `kargo-${ctn}.png`;
+    a.download = file.name;
+    a.rel = 'noopener';
     document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  // Gizli iframe üzerinden yazdır: kurulu PWA'da window.open çoğu zaman engellenir,
-  // bu yüzden barkod görselini iframe'in kendi belgesine yazıp contentWindow'dan
-  // print() çağırırız (yeni sekme açmadan, in-app tarayıcıda da çalışır).
   function handlePrint() {
-    const canvas = canvasRef.current;
-    if (!canvas || error) return;
-    const url = canvas.toDataURL('image/png');
-    const iframe = document.createElement('iframe');
-    iframe.setAttribute('aria-hidden', 'true');
-    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
-    document.body.appendChild(iframe);
-    const win = iframe.contentWindow;
-    const doc = win.document;
-    doc.open();
-    doc.write(
-      `<!doctype html><title>Kargo ${ctn}</title>` +
-      `<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">` +
-      `<img src="${url}" style="max-width:100%" alt="Kargo barkodu ${ctn}">` +
-      `</body>`,
-    );
-    doc.close();
-    const img = doc.querySelector('img');
-    const fire = () => {
-      win.focus();
-      win.print();
-      setTimeout(() => iframe.remove(), 1000);
-    };
-    if (img && !img.complete) { img.onload = fire; img.onerror = fire; }
-    else fire();
+    if (!png || error) return;
+    window.print();
   }
 
   if (!order) return null;
@@ -267,10 +295,18 @@ function BarcodeModal({ order, onClose }) {
         </div>
 
         <footer className="od-barcode-actions">
-          <button type="button" className="od-barcode-btn od-barcode-btn-ghost" onClick={handlePrint} disabled={error}>{I.printer(16)} Yazdır</button>
-          <button type="button" className="od-barcode-btn od-barcode-btn-primary" onClick={handleDownload} disabled={error}>{I.download(16)} PNG indir</button>
+          <button type="button" className="od-barcode-btn od-barcode-btn-ghost" onClick={handlePrint} disabled={error || !png}>{I.printer(16)} Yazdır</button>
+          <button type="button" className="od-barcode-btn od-barcode-btn-primary" onClick={handleShare} disabled={error || !png}>
+            {shareFiles ? <>{I.share(16)} Paylaş</> : <>{I.download(16)} PNG indir</>}
+          </button>
         </footer>
       </div>
+      {png && !error && createPortal(
+        <div className="od-print-sheet" aria-hidden="true">
+          <img src={png.url} alt="" />
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

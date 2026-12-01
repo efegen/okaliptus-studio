@@ -9283,3 +9283,34 @@ button.evx-tp-chip:focus-visible,
 @media (prefers-reduced-motion: reduce) {
   .mpp-root { animation: none; }
 }
+
+/* ── Kargo barkodu baskı kağıdı (MobileOrderDetail BarcodeModal) ──
+   Barkod modalı açıkken body'ye taşınan .od-print-sheet ekranda hiç görünmez;
+   "Yazdır" window.print() ile ana sayfayı basar ve baskıda yalnız bu kağıt kalır.
+   iPhone uygulamasında gizli iframe'den baskı bozuk olduğu için bu yol seçildi.
+   Mobil @media bloğunun DIŞINDA: baskı ortamında hangi koşulun eşleştiğine bağlı
+   kalmasın. Barkod doğal boyutunda (3 px modül ≈ 0,8 mm) basılır, sayfaya
+   sığmazsa küçülür; çubuklar bulanıklaşmasın diye pixelated. */
+.od-print-sheet { display: none; }
+@media print {
+  @page { margin: 12mm; }
+  html, body {
+    background: #ffffff !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+  body > :not(.od-print-sheet) { display: none !important; }
+  .od-print-sheet {
+    display: flex !important;
+    justify-content: center;
+    padding-top: 8mm;
+    background: #ffffff;
+  }
+  .od-print-sheet img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+  }
+}
