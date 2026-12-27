@@ -17,7 +17,7 @@ import { productsRouter, serveProductImageHandler } from "./routes/products.rout
 import { channelsRouter } from "./routes/channels.router.js";
 import { trendyolRouter } from "./routes/trendyol.router.js";
 import { hepsiburadaRouter } from "./routes/hepsiburada.router.js";
-import { mappingRouter } from "./routes/mapping.router.js";
+import { marketplaceProductsRouter } from "./routes/marketplace-products.router.js";
 import { kpiRouter } from "./routes/kpi.router.js";
 import { settingsRouter } from "./routes/settings.router.js";
 import { instructorsRouter } from "./routes/instructors.router.js";
@@ -151,7 +151,8 @@ export function createApp() {
   app.use("/channels", requireCan("marketplace.manage"), channelsRouter);
   app.use("/trendyol", requireCan("marketplace.manage"), trendyolRouter);
   app.use("/hepsiburada", requireCan("marketplace.manage"), hepsiburadaRouter);
-  app.use("/mapping", requireCan("marketplace.manage"), mappingRouter);
+  // "Stok ve fiyat" ekranı: iki mağazanın ilanları + elle eşleştirme.
+  app.use("/marketplace-products", requireCan("marketplace.manage"), marketplaceProductsRouter);
   // Web sitesi mağazası ayarları (hangi ürün sitede, hangi köşede).
   app.use("/site-products", requireCan("marketplace.manage"), siteProductsRouter);
   // Web sitesi formlarından gelen talepler ("Talepler" ekranı).

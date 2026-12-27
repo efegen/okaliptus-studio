@@ -250,10 +250,6 @@ function PushTestCard({ currentUser }) {
   );
 }
 
-// (TrendyolOrderPreview kaldırıldı 2026-06-20 — tam "Pazaryeri Siparişleri" ekranı
-//  (orders.jsx) gerçek veriyle bunun işini görüyor; ayarlardaki önizleme butonu gereksizdi.
-//  api.js previewTrendyolOrders export'u + backend /trendyol/orders/preview ucu uykuda kaldı.)
-
 export function SettingsPage({ currentUser }) {
   const isOwner = currentUser?.role === 'owner';
   const [tab, setTab] = React.useState('general');
@@ -310,10 +306,8 @@ export function SettingsPage({ currentUser }) {
       form.lessonColorSaturation !== saved.lessonColorSaturation ||
       form.stockTrackingEnabled !== saved.stockTrackingEnabled ||
       form.marketplaceSyncEnabled !== saved.marketplaceSyncEnabled ||
-      form.marketplaceOrdersEnabled !== saved.marketplaceOrdersEnabled ||
-      form.marketplaceStockPushEnabled !== saved.marketplaceStockPushEnabled ||
-      form.marketplaceStockPushDryRun !== saved.marketplaceStockPushDryRun ||
-      form.marketplaceFulfillmentEnabled !== saved.marketplaceFulfillmentEnabled
+      form.marketplaceFulfillmentEnabled !== saved.marketplaceFulfillmentEnabled ||
+      form.marketplaceEditEnabled !== saved.marketplaceEditEnabled
     );
   }, [saved, form]);
 
@@ -340,10 +334,8 @@ export function SettingsPage({ currentUser }) {
         lessonColorSaturation: form.lessonColorSaturation,
         stockTrackingEnabled: !!form.stockTrackingEnabled,
         marketplaceSyncEnabled: !!form.marketplaceSyncEnabled,
-        marketplaceOrdersEnabled: !!form.marketplaceOrdersEnabled,
-        marketplaceStockPushEnabled: !!form.marketplaceStockPushEnabled,
-        marketplaceStockPushDryRun: !!form.marketplaceStockPushDryRun,
         marketplaceFulfillmentEnabled: !!form.marketplaceFulfillmentEnabled,
+        marketplaceEditEnabled: !!form.marketplaceEditEnabled,
       });
       savedSatRef.current = updated.lessonColorSaturation ?? 1;
       setSaved(updated);
@@ -464,61 +456,48 @@ export function SettingsPage({ currentUser }) {
           </SettingRow>
         </Section>
 
-        {/* "Stok" bölümü (Stok takibi toggle'ı) UI'dan GİZLENDİ (2026-06-20, kullanıcı kararı:
-            stok fazı ilk yayında devre dışı). Backend + flag DOKUNULMADI —
-            stock_tracking_enabled (DEFAULT false) kapalı kalır → elden satış stok düşmeden
-            çalışır (product-sales recordSaleStockMovements'ı atlar). handleSave/isDirty hâlâ
-            stockTrackingEnabled + marketplaceOrdersEnabled değerlerini round-trip eder.
-            GERİ EKLEME: stok fazı başlayınca bu Section + aşağıdaki "Sipariş senkronu"
-            SettingRow geri konacak (eski hâli git geçmişinde). */}
+        {/* Stüdyonun kendi stok takibi (stock_tracking_enabled) ekranda gösterilmez: kapalı
+            durur, elden satış stok düşmeden çalışır. Değer kaydederken olduğu gibi korunur. */}
 
         <Section title="Pazaryeri">
-          {/* Pazaryeri ANA ŞALTERİ (marketplaceSyncEnabled): açıkken "Siparişler" +
-              "Eşleştirme" nav'ları, mobil sipariş ekranı, kargo barkodu ve ürün
-              düzenlemedeki kanal eşleştirme alanları görünür. Salt-okunur: stoğa da
-              Trendyol'a da YAZMAZ. Kapatmak hepsini tek tıkta gizler (kill-switch). */}
+          {/* Ana anahtar (marketplaceSyncEnabled), iki mağaza için: kapalıyken Siparişler ve
+              Stok ve fiyat ekranları çalışmaz. Tek başına mağazalara hiçbir şey YAZMAZ;
+              kapanınca aşağıdaki iki yazma izni de kapanır. */}
           <SettingRow
-            label="Trendyol entegrasyonu"
-            info="Açıkken Trendyol sipariş listesi, ürün eşleştirme ve kargo barkodu ekranlarını açar (sol menüde 'Siparişler' + 'Eşleştirme' sekmeleri). Salt-okunur — stoğa ve Trendyol'a hiçbir şey yazmaz. Kapatınca tüm pazaryeri ekranları gizlenir."
+            label="Pazaryeri entegrasyonu"
+            info="Trendyol ve Hepsiburada siparişlerini, kargo barkodunu ve mobildeki Stok ve fiyat ekranını açar. Tek başına mağazalara hiçbir şey yazmaz. Kapatınca bütün pazaryeri ekranları kapanır."
           >
             <Toggle
               checked={!!form.marketplaceSyncEnabled}
               onChange={v => {
                 set('marketplaceSyncEnabled', v);
-                // Kapanınca uykudaki yazma flag'lerini de defansif kapat.
-                if (!v) { set('marketplaceStockPushEnabled', false); set('marketplaceFulfillmentEnabled', false); }
+                if (!v) { set('marketplaceFulfillmentEnabled', false); set('marketplaceEditEnabled', false); }
               }}
-              label="Trendyol entegrasyonunu aç/kapat"
+              label="Pazaryeri entegrasyonunu aç/kapat"
             />
           </SettingRow>
-          {/* "Sipariş senkronu" toggle'ı GİZLENDİ (2026-06-20) — stok fazının parçası
-              (marketplaceOrdersEnabled iç stoğa yazar, stok takibi kapalıyken anlamsız).
-              Flag DOKUNULMADI (DEFAULT false); poller kapalıyken sessizce atlar. Stok fazı
-              geri gelince "Stok" Section'ıyla birlikte eklenecek. */}
-          {/* "Stok gönderimi (TY'ye yaz)" + "Deneme modu (dry-run)" toggle'ları UI'dan
-              GİZLENDİ (2026-06-20, kullanıcı kararı). Backend + flag'ler sağlam:
-              marketplaceStockPushEnabled (DEFAULT false) ve marketplaceStockPushDryRun
-              (DEFAULT true) kapalı/prova varsayılanlarında kaldıkları için poller TY'ye
-              ASLA canlı yazmaz. handleSave/isDirty hâlâ iki değeri de round-trip eder →
-              gizlemek veriyi bozmaz. GERİ EKLEME ŞARTI: stok push'u gerçek TY hesabında
-              baseline + tek-ürün deneme yazmasıyla doğruladıktan sonra bu iki SettingRow
-              (eski hâli git geçmişinde) geri konacak. */}
-          {/* "Pazaryeri sipariş işleme" (marketplaceFulfillmentEnabled): Siparişler
-              ekranındaki "Kargo Firması Değiştir" gibi CANLI TY yazmalarını açar. KAPALI
-              varsayılan + her işlemde ayrıca onay diyalogu (kazara yazmaya karşı kademeli
-              kilit). Kargo barkodu (Code128) bundan BAĞIMSIZ — hep istemci tarafı basılır.
-              Not (2026-06-20): bu toggle eskiden yalnız bloklu Ortak Etiket'i (Common Label,
-              COMMON_LABEL_NOT_ALLOWED) kapsadığı için gizlenmişti; artık TY'nin İZİN VERDİĞİ
-              kargo-firması-değiştirmeyi de kapsadığı için geri eklendi. */}
+          {/* marketplaceFulfillmentEnabled: "Kargo Firması Değiştir" canlı yazmasını açar. Her
+              işlemde ayrıca onay sorulur. Kargo barkodu bundan bağımsızdır. */}
           <SettingRow
             label="Pazaryeri sipariş işleme"
-            info="Açıkken Siparişler ekranındaki 'Kargo Firması Değiştir' işlemi Trendyol'a CANLI yazar (gerçek müşteri paketinin kargo firmasını değiştirir). Her işlemde ayrıca onay istenir. Kapalıyken işlem engellenir. Kargo barkodu basımı bu ayardan bağımsızdır."
+            info="Açıkken Siparişler ekranındaki 'Kargo Firması Değiştir' işlemi mağazaya CANLI yazar (gerçek müşteri paketinin kargo firmasını değiştirir). Her işlemde ayrıca onay istenir. Kapalıyken işlem engellenir. Kargo barkodu basımı bu ayardan bağımsızdır."
           >
             <Toggle
               checked={!!form.marketplaceFulfillmentEnabled}
               disabled={!form.marketplaceSyncEnabled}
               onChange={v => set('marketplaceFulfillmentEnabled', v)}
               label="Pazaryeri sipariş işlemeyi aç/kapat"
+            />
+          </SettingRow>
+          <SettingRow
+            label="Stok ve fiyat gönderme"
+            info="Açıkken mobildeki Stok ve fiyat ekranında yaptığın değişiklikler Trendyol'a ve Hepsiburada'ya CANLI yazılır. Kapalıyken ekran yalnız gösterir, mağazalarda hiçbir şey değişmez."
+          >
+            <Toggle
+              checked={!!form.marketplaceEditEnabled}
+              disabled={!form.marketplaceSyncEnabled}
+              onChange={v => set('marketplaceEditEnabled', v)}
+              label="Stok ve fiyat göndermeyi aç/kapat"
             />
           </SettingRow>
         </Section>

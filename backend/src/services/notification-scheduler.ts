@@ -183,9 +183,6 @@ export async function checkStaleLessonStatus(preloaded?: LoadedNotificationConfi
 // Kaynak channel_order_sightings (migration 0259/0260) — salt-okunur sipariş
 // listesi akışlarından (trendyol/orders.service.ts + hepsiburada/orders.service.ts,
 // marketplace_sync_enabled) beslenir. Şablona {channel} = kanalın görünen adı (0295).
-// BİLEREK channel_order_lines KULLANILMIYOR: o yalnız stok senkronu
-// (marketplace_orders_enabled, varsayılan kapalı + UI'dan gizli) açıkken dolar —
-// ona bağlı kalsaydı stok fazı kapalıyken "yeni sipariş" bildirimi hiç tetiklenmezdi.
 //
 // order_date (siparişin GERÇEK Trendyol tarihi) filtrelenir — first_seen_at
 // (bizim ne zaman gördüğümüz) DEĞİL. İlk sürümde first_seen_at kullanılmıştı ve

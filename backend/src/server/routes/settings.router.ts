@@ -64,32 +64,18 @@ settingsRouter.patch("/", requireCan("settings.manage"), async (req, res) => {
       patch.marketplaceSyncEnabled = body.marketplaceSyncEnabled;
     }
 
-    if ("marketplaceOrdersEnabled" in body) {
-      if (typeof body.marketplaceOrdersEnabled !== "boolean") {
-        throw new ValidationError("marketplaceOrdersEnabled boolean olmalı.");
-      }
-      patch.marketplaceOrdersEnabled = body.marketplaceOrdersEnabled;
-    }
-
-    if ("marketplaceStockPushEnabled" in body) {
-      if (typeof body.marketplaceStockPushEnabled !== "boolean") {
-        throw new ValidationError("marketplaceStockPushEnabled boolean olmalı.");
-      }
-      patch.marketplaceStockPushEnabled = body.marketplaceStockPushEnabled;
-    }
-
-    if ("marketplaceStockPushDryRun" in body) {
-      if (typeof body.marketplaceStockPushDryRun !== "boolean") {
-        throw new ValidationError("marketplaceStockPushDryRun boolean olmalı.");
-      }
-      patch.marketplaceStockPushDryRun = body.marketplaceStockPushDryRun;
-    }
-
     if ("marketplaceFulfillmentEnabled" in body) {
       if (typeof body.marketplaceFulfillmentEnabled !== "boolean") {
         throw new ValidationError("marketplaceFulfillmentEnabled boolean olmalı.");
       }
       patch.marketplaceFulfillmentEnabled = body.marketplaceFulfillmentEnabled;
+    }
+
+    if ("marketplaceEditEnabled" in body) {
+      if (typeof body.marketplaceEditEnabled !== "boolean") {
+        throw new ValidationError("marketplaceEditEnabled boolean olmalı.");
+      }
+      patch.marketplaceEditEnabled = body.marketplaceEditEnabled;
     }
 
     const data = await updateSettings(patch, req.currentUser.id);

@@ -11,29 +11,11 @@
 //   • Aynı bileşen iki kez yazılamaz (UNIQUE + burada net mesaj).
 //   • Bileşen tek başına da satılabilir (paylaşımlı havuz) — kısıt yok.
 
-import type { PoolClient } from "pg";
 
 import { pool } from "../db/connection.js";
 import { ValidationError, toServiceError } from "./errors.js";
 import { ProductNotFoundError } from "./products.service.js";
 import { insertAuditLog, rollbackQuietly, type EntityId } from "./shared.js";
-
-// Stok sapması koruması (Faz 1.5): bir paketin bileşen yapısı, ona bağlı SAYILMIŞ
-// (state='counted') açık Trendyol siparişi varken değiştirilemez. Defter applied_delta
-// paket başına net etki tutar; bileşen yapısı değişirse eski sayımlar yeni bileşen
-// miktarına göre YENİDEN hesaplanmaz (bu Faz 2) → sessiz stok sapması olurdu. Bu
-// yüzden engelle. (POS satışı tek-yön olduğu için sapma yaratmaz; yalnız TY sayımı.)
-async function assertNoCountedChannelLines(client: PoolClient, bundleId: string): Promise<void> {
-  const counted = await client.query<{ id: string }>(
-    `SELECT id FROM channel_order_lines WHERE product_id = $1 AND state = 'counted' LIMIT 1`,
-    [bundleId],
-  );
-  if (counted.rows[0]) {
-    throw new ValidationError(
-      "Bu pakete bağlı sayılmış açık Trendyol siparişi var; bileşen yapısı değiştirilemez (stok sapması olur). Önce siparişleri kapat ya da Faz 2 yeniden-hesabını bekle.",
-    );
-  }
-}
 
 export type BundleComponentInput = { productId: EntityId; quantity: number };
 
@@ -115,7 +97,6 @@ export async function setBundle(
     const bundleId = prod.rows[0].id;
 
     // Stok sapması koruması: sayılmış açık TY siparişi varken bileşen değiştirilemez.
-    await assertNoCountedChannelLines(client, bundleId);
 
     // Bu ürün başka bir paketin bileşeni mi? Öyleyse paket yapılamaz (iç içe yasak).
     const asComponent = await client.query<{ id: string }>(
@@ -202,7 +183,6 @@ export async function clearBundle(
     if (!prod.rows[0]) throw new ProductNotFoundError();
 
     // Paketi çözmek de bileşen yapısını boşaltır → sayılmış TY siparişi varken yasak.
-    await assertNoCountedChannelLines(client, prod.rows[0].id);
 
     await client.query(`DELETE FROM bundle_components WHERE bundle_product_id = $1`, [productId]);
     await client.query(`UPDATE products SET is_bundle = false WHERE id = $1`, [productId]);

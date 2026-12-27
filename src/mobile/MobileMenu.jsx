@@ -22,6 +22,7 @@ const SECTIONS = [
     items: [
       { id: 'catalog', label: 'Dersler ve Eğitmenler', icon: Icon.Layers, tone: 'sage' },
       { id: 'products', label: 'Ürünler', icon: Icon.Tag, tone: 'amber' },
+      { id: 'stock-prices', label: 'Stok ve fiyat', icon: Icon.Box, tone: 'blue' },
     ],
   },
   {

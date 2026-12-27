@@ -18,10 +18,6 @@ import {
   renameProductCategory,
   getSettings,
   setProductStock,
-  getProductChannels,
-  createProductChannel,
-  updateChannelListing,
-  deleteChannelListing,
   getBundle,
   setBundle,
   clearBundle,
@@ -369,206 +365,10 @@ function WebcamCaptureModal({ onCapture, onClose }) {
   );
 }
 
-// ─── ChannelsSection (ürün modalı içi) ──────────────────────────────────────
-//
-// İç veri modeli: ürünün Trendyol/Hepsiburada listing eşleştirmeleri. Dış API
-// çağrısı YOK. Yalnız marketplaceSyncEnabled açıkken render edilir.
-
-const CHANNEL_LABELS = { trendyol: 'Trendyol', hepsiburada: 'Hepsiburada' };
-
-function ChannelsSection({ productId, productBarcode, embedded }) {
-  const [rows, setRows] = React.useState(null); // null = yükleniyor
-  const [err, setErr] = React.useState(null);
-  const [busyId, setBusyId] = React.useState(null); // güncellenen/silenen listing id
-  const [adding, setAdding] = React.useState(false);
-  const [addForm, setAddForm] = React.useState(() => ({
-    channel: 'trendyol',
-    externalId: productBarcode || '',
-    channelPrice: '',
-    isListed: true,
-  }));
-
-  React.useEffect(() => {
-    let cancelled = false;
-    getProductChannels(productId)
-      .then(data => { if (!cancelled) setRows(data); })
-      .catch(e => { if (!cancelled) { setErr(e.message || 'Kanallar alınamadı.'); setRows([]); } });
-    return () => { cancelled = true; };
-  }, [productId]);
-
-  async function handleAdd() {
-    const externalId = addForm.externalId.trim();
-    if (!externalId) { setErr('Kanal kodu (external_id) zorunlu.'); return; }
-    setAdding(true);
-    setErr(null);
-    try {
-      const created = await createProductChannel(productId, {
-        channel: addForm.channel,
-        externalId,
-        channelPrice: addForm.channelPrice.trim() === '' ? null : Number(addForm.channelPrice),
-        isListed: addForm.isListed,
-      });
-      setRows(list => [...(list || []), created]);
-      setAddForm({ channel: 'trendyol', externalId: '', channelPrice: '', isListed: true });
-    } catch (e) {
-      setErr(e.message || 'Eklenemedi.');
-    } finally {
-      setAdding(false);
-    }
-  }
-
-  async function handleToggleListed(row) {
-    setBusyId(row.id);
-    setErr(null);
-    try {
-      const updated = await updateChannelListing(row.id, { isListed: !row.is_listed });
-      setRows(list => list.map(r => (r.id === row.id ? updated : r)));
-    } catch (e) {
-      setErr(e.message || 'Güncellenemedi.');
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handlePriceBlur(row, raw) {
-    const next = raw.trim() === '' ? null : Number(raw);
-    const current = row.channel_price === null ? null : Number(row.channel_price);
-    if (next === current) return;
-    if (next !== null && !Number.isFinite(next)) { setErr('Fiyat geçersiz.'); return; }
-    setBusyId(row.id);
-    setErr(null);
-    try {
-      const updated = await updateChannelListing(row.id, { channelPrice: next });
-      setRows(list => list.map(r => (r.id === row.id ? updated : r)));
-    } catch (e) {
-      setErr(e.message || 'Fiyat güncellenemedi.');
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handleRemove(row) {
-    setBusyId(row.id);
-    setErr(null);
-    try {
-      await deleteChannelListing(row.id);
-      setRows(list => list.filter(r => r.id !== row.id));
-    } catch (e) {
-      setErr(e.message || 'Silinemedi.');
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  return (
-    <div className={'prod-channels-section' + (embedded ? ' is-embedded' : '')}>
-      {!embedded && <div className="prod-channels-head">Kanal eşleştirme</div>}
-      <p className="prod-modal-hint">
-        Hangi pazaryeri listing'i bu ürüne karşılık geliyor. Kod = gelen siparişi
-        ürüne bağlayan anahtar (Trendyol: barkod, Hepsiburada: merchantSku).
-      </p>
-
-      {rows === null ? (
-        <div className="prod-modal-hint">Yükleniyor…</div>
-      ) : (
-        <table className="prod-channels-table">
-          <tbody>
-            {rows.length === 0 && (
-              <tr><td className="prod-channels-empty" colSpan={5}>Henüz kanal eşleştirmesi yok.</td></tr>
-            )}
-            {rows.map(row => (
-              <tr key={row.id}>
-                <td className="prod-ch-cell prod-ch-channel">{CHANNEL_LABELS[row.channel] || row.channel}</td>
-                <td className="prod-ch-cell prod-td-mono">{row.external_id}</td>
-                <td className="prod-ch-cell">
-                  <input
-                    className="prod-modal-input prod-ch-price"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    defaultValue={row.channel_price ?? ''}
-                    placeholder="—"
-                    disabled={busyId === row.id}
-                    onBlur={e => handlePriceBlur(row, e.target.value)}
-                  />
-                </td>
-                <td className="prod-ch-cell">
-                  <button
-                    type="button"
-                    className={'prod-ch-listed' + (row.is_listed ? ' is-on' : '')}
-                    onClick={() => handleToggleListed(row)}
-                    disabled={busyId === row.id}
-                    title="Listeli mi"
-                  >
-                    {row.is_listed ? 'Listeli' : 'Pasif'}
-                  </button>
-                </td>
-                <td className="prod-ch-cell prod-ch-actions">
-                  <button
-                    type="button"
-                    className="iconbtn"
-                    aria-label="Kanal eşleştirmesini sil"
-                    title="Sil"
-                    onClick={() => handleRemove(row)}
-                    disabled={busyId === row.id}
-                  >
-                    <Icon.Trash width="13" height="13" />
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-
-      <div className="prod-channels-add">
-        <select
-          className="prod-modal-input prod-ch-select"
-          value={addForm.channel}
-          onChange={e => setAddForm(f => ({ ...f, channel: e.target.value }))}
-        >
-          <option value="trendyol">Trendyol</option>
-          <option value="hepsiburada">Hepsiburada</option>
-        </select>
-        <input
-          className="prod-modal-input"
-          value={addForm.externalId}
-          onChange={e => setAddForm(f => ({ ...f, externalId: e.target.value }))}
-          placeholder="Kanal kodu (barkod / merchantSku)"
-        />
-        <input
-          className="prod-modal-input prod-ch-price"
-          type="number"
-          step="0.01"
-          min="0"
-          value={addForm.channelPrice}
-          onChange={e => setAddForm(f => ({ ...f, channelPrice: e.target.value }))}
-          placeholder="Fiyat"
-        />
-        <label className="prod-ch-listed-check">
-          <input
-            type="checkbox"
-            checked={addForm.isListed}
-            onChange={e => setAddForm(f => ({ ...f, isListed: e.target.checked }))}
-          />
-          Listeli
-        </label>
-        <button type="button" className="btn btn-ghost btn-xs" onClick={handleAdd} disabled={adding}>
-          {adding ? 'Ekleniyor…' : 'Ekle'}
-        </button>
-      </div>
-
-      {err && <span className="prod-stock-msg is-err">{err}</span>}
-    </div>
-  );
-}
-
-// ─── ProductModal ───────────────────────────────────────────────────────────
-
 // ─── BundleSection (ürün modalı içi) — Faz 1.5 ──────────────────────────────
 //
 // Bir ürünü "paket" (set) yapar ve bileşenlerini yönetir. Paketin kendi stoğu
-// yoktur; satışta (POS + Trendyol) bileşenler düşer, stok bileşenlerden türetilir
+// yoktur; satışta bileşenler düşer, stok bileşenlerden türetilir
 // (min(floor(bileşen_stok/adet))). İç içe paket yok (bileşen seçici paketleri eler).
 // Yalnız stok takibi açık + mevcut ürün düzenlenirken render edilir.
 
@@ -794,7 +594,7 @@ function UFAcc({ icon: Ic, title, sub, defaultOpen, children }) {
   );
 }
 
-function ProductModal({ initial, knownCategories, stockEnabled, marketplaceEnabled, onClose, onSaved, onStockSaved }) {
+function ProductModal({ initial, knownCategories, stockEnabled, onClose, onSaved, onStockSaved }) {
   const isNew = !initial;
   const [form, setForm] = React.useState(() => ({
     name: initial?.name ?? '',
@@ -1214,12 +1014,6 @@ function ProductModal({ initial, knownCategories, stockEnabled, marketplaceEnabl
                     />
                   </UFField>
                 </UFAcc>
-
-                {marketplaceEnabled && !isNew && (
-                  <UFAcc icon={Icon.Link} title="Kanal eşleştirme" sub="Gelen siparişi bu ürüne bağlayan kodlar">
-                    <ChannelsSection productId={initial.id} productBarcode={initial.barcode} embedded />
-                  </UFAcc>
-                )}
 
                 {stockEnabled && !isNew && (
                   <UFAcc icon={Icon.Box} title="Paket (set)" sub="Bileşenlerden türeyen stok">
@@ -2074,8 +1868,7 @@ export function ProductsPage({ onNavigate }) {
   });
   const stockEnabled = settingsQuery.data?.stockTrackingEnabled === true;
   const marketplaceEnabled = settingsQuery.data?.marketplaceSyncEnabled === true;
-  // Asistan ürün kataloğunu yönetir ama pazaryeri (eşleştirme + kanal linkleri)
-  // görmez; marketplace.manage yoksa bu bölümler kapanır.
+  // Asistan ürün kataloğunu yönetir ama pazaryeri ekranlarına giremez.
   const canSeeMarketplace = useCan('marketplace.manage');
 
   const allProducts = productsQuery.data ?? [];
@@ -2209,12 +2002,6 @@ export function ProductsPage({ onNavigate }) {
           </div>
         </div>
         <div className="head-actions">
-          {marketplaceEnabled && canSeeMarketplace && (
-            <button className="btn btn-ghost" onClick={() => onNavigate?.('mapping')}>
-              <Icon.Link width="14" height="14" />
-              Eşleştirme
-            </button>
-          )}
           {marketplaceEnabled && canSeeMarketplace && (
             <button className="btn btn-ghost" onClick={() => onNavigate?.('site')}>
               <Icon.Bag width="14" height="14" />
@@ -2432,7 +2219,6 @@ export function ProductsPage({ onNavigate }) {
           initial={modal === 'new' ? null : modal}
           knownCategories={mergedCategories}
           stockEnabled={stockEnabled}
-          marketplaceEnabled={marketplaceEnabled && canSeeMarketplace}
           onStockSaved={() => queryClient.invalidateQueries({ queryKey: ['products'] })}
           onClose={() => setModal(null)}
           onSaved={(saved) => {

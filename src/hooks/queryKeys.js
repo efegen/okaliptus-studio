@@ -17,6 +17,8 @@ export const queryKeys = {
   productById:        (id)    => ['product', id],
   // Web sitesi mağazası: Trendyol ürünleri + sitedeki ayarları.
   siteProducts:       ()      => ['siteProducts'],
+  // Stok ve fiyat (mobil): iki mağazanın ilanları + eşleştirmeler.
+  marketplaceProducts:()      => ['marketplaceProducts'],
   settings:           ()      => ['settings'],
   // Pazaryeri siparişleri: web + mobil liste/detay aynı pencere için AYNI anahtarı
   // paylaşır (tek önbellek). Argümansız çağrı tüm pencereleri kapsayan önektir.

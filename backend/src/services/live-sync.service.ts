@@ -86,8 +86,7 @@ export function signalCapability(method: string, path: string): Capability | nul
     case "lesson-types":
     case "products":
       return null;
-    case "channels":
-    case "mapping":
+    case "marketplace-products":
     case "site-products":
       return "marketplace.manage";
     case "events":

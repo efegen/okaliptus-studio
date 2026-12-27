@@ -2,32 +2,25 @@
  * SMOKE 32 — Pazaryeri Siparişleri Görünümü (read-only liste, v1.6)
  *
  * Ağ YOK: gerçek Trendyol'a çıkmaz. listTrendyolOrders'a sahte bir fetcher enjekte
- * edilir; foto (channel_products) + iç ürün eşleşmesi (channel_listings) gerçek DB ile
- * test edilir. statusToTab + buildOrdersList saf fonksiyonları ayrıca izole test edilir.
- *
- * Bu uç SALT-OKUNUR ve STOĞA DOKUNMAZ (order-sync defterinden bağımsız) — yalnız
- * marketplaceSyncEnabled flag'iyle açılır; stok flag'leri (marketplaceOrdersEnabled /
- * push) bu akışta hiç kullanılmaz.
+ * edilir; foto (channel_products) gerçek DB ile test edilir. statusToTab +
+ * buildOrdersList saf fonksiyonları ayrıca izole test edilir. Bu uç SALT-OKUNUR.
  *
  * Senaryo:
  *   1. statusToTab (saf): TY ham durumları → ekran sekmeleri.
- *   2. buildOrdersList (saf): eşleşme + foto join + tab sayımları + dedupe.
+ *   2. buildOrdersList (saf): foto join + tab sayımları + dedupe.
  *   3. Flag KAPALI → listTrendyolOrders MARKETPLACE_SYNC_DISABLED atar.
- *   4. Ürün + trendyol listing + channel_products(image_url) seed, flag aç.
- *   5. Sahte fetcher (ana pencere + Awaiting) → liste foto/eşleşme/tab/sayım doğru.
+ *   4. channel_products(image_url) seed, flag aç.
+ *   5. Sahte fetcher (ana pencere + Awaiting) → liste foto/tab/sayım doğru.
  *
  * ÇALIŞTIRMA:
  *   cd backend && npx tsx scripts/smoke/32-trendyol-orders-list.ts
  */
 
-import { createProduct } from "../../src/services/products.service.js";
-import { createChannelListing } from "../../src/services/channel-listings.service.js";
 import {
   statusToTab,
   buildOrdersList,
   listTrendyolOrders,
   checkNewTrendyolOrders,
-  type DisplayMatchMap,
   type ChannelInfoMap,
 } from "../../src/services/trendyol/orders.service.js";
 import type { GetOrdersParams, TrendyolOrdersResponse } from "../../src/services/trendyol/client.js";
@@ -39,7 +32,6 @@ import {
 } from "./_shared.js";
 
 async function run(): Promise<void> {
-  const productIds: string[] = [];
   const fastOrders: string[] = [];
   const stamp = Date.now().toString();
   const BARCODE = `SMOKE32_${stamp}`;
@@ -66,9 +58,8 @@ async function run(): Promise<void> {
     assertEqual(statusToTab("Cancelled"), "diger", "Cancelled→diger");
     assertEqual(statusToTab("Returned"), "diger", "Returned→diger");
 
-    // ── 2. buildOrdersList saf (eşleşme + foto + sayım + dedupe) ──────────────
-    step("buildOrdersList saf: eşleşme/foto/sekme/dedupe doğru...");
-    const matchMap: DisplayMatchMap = new Map([["AAA", { productId: "1", internalName: "İç Ürün" }]]);
+    // ── 2. buildOrdersList saf (foto + sayım + dedupe) ──────────────
+    step("buildOrdersList saf: foto/sekme/dedupe doğru...");
     const channelMap: ChannelInfoMap = new Map([["AAA", { imageUrl: "img://aaa", title: "TY AAA", productUrl: "https://ty.example/p/aaa" }]]);
     const pure = buildOrdersList(
       [
@@ -80,7 +71,6 @@ async function run(): Promise<void> {
         // Aynı (orderNumber, packageId) → tekrar sayılmamalı (dedupe).
         { orderNumber: "O1", shipmentPackageStatus: "Created", id: 11, lines: [] },
       ],
-      matchMap,
       channelMap,
     );
     assertEqual(pure.total, 2, "dedupe → 2 sipariş");
@@ -89,11 +79,8 @@ async function run(): Promise<void> {
     assertEqual(pure.tabCounts.teslim, 1, "tabCounts.teslim (Delivered)");
     const o1 = pure.orders.find(o => o.orderNumber === "O1")!;
     const lineAAA = o1.lines.find(l => l.barcode === "AAA")!;
-    assert(lineAAA.matched, "AAA matched=true");
     assertEqual(lineAAA.imageUrl, "img://aaa", "AAA foto channelMap'ten geldi");
-    assertEqual(lineAAA.internalName, "İç Ürün", "AAA iç ürün adı");
     const lineBBB = o1.lines.find(l => l.barcode === "BBB")!;
-    assert(!lineBBB.matched, "BBB matched=false");
     assertEqual(lineBBB.imageUrl, null, "BBB foto yok");
 
     // ── 3. Flag KAPALI → reddetmeli ──────────────────────────────────────────
@@ -105,11 +92,8 @@ async function run(): Promise<void> {
       "Flag kapalıyken liste engellenmeli",
     );
 
-    // ── 4. Seed: ürün + trendyol listing + channel_products(image_url) ────────
-    step("Ürün + trendyol listing + channel_products(foto) seed, flag açılıyor...");
-    const product = await createProduct({ name: "SMOKE32 Ürün", price: "149.90", barcode: BARCODE });
-    productIds.push(product.id);
-    await createChannelListing(product.id, { channel: "trendyol", externalId: BARCODE, actorUserId });
+    // ── 4. Seed: channel_products(image_url) ───────────────────────────────────
+    step("channel_products(foto) seed, flag açılıyor...");
     await pool.query(
       `INSERT INTO channel_products (channel, external_id, title, image_url)
          VALUES ('trendyol', $1, $2, $3)
@@ -120,7 +104,7 @@ async function run(): Promise<void> {
     await updateSettings({ marketplaceSyncEnabled: true }, actorUserId);
 
     // ── 5. Sahte fetcher (ana pencere + Awaiting) ile gerçek DB join ──────────
-    step("Sahte fetcher ile liste: foto/eşleşme/tab/sayım doğru...");
+    step("Sahte fetcher ile liste: foto/tab/sayım doğru...");
     const fakeFetch = async (params: GetOrdersParams): Promise<TrendyolOrdersResponse> => {
       if (params.status === "Awaiting") {
         return {
@@ -166,15 +150,12 @@ async function run(): Promise<void> {
     assertEqual(newOrder.billable, 100, "faturalanacak (totalPrice)");
 
     const mLine = newOrder.lines.find(l => l.barcode === BARCODE)!;
-    assert(mLine.matched, "eşleşen satır matched=true");
-    assertEqual(mLine.internalProductId, product.id, "satır iç ürüne çözüldü");
     assertEqual(mLine.imageUrl, "https://cdn.example/p.jpg", "TY fotoğrafı DB'den join'lendi");
     assertEqual(mLine.color, "Siyah", "renk");
     assertEqual(mLine.size, "Tek Ebat", "beden");
 
     const uLine = newOrder.lines.find(l => l.barcode === UNMATCHED)!;
-    assert(!uLine.matched, "eşleşmeyen satır matched=false");
-    assertEqual(uLine.imageUrl, null, "eşleşmeyen satır foto yok");
+    assertEqual(uLine.imageUrl, null, "listede olmayan barkodun fotoğrafı yok");
 
     const askOrder = list.orders.find(o => o.orderNumber === "TY-ASK")!;
     assertEqual(askOrder.tab, "aski", "TY-ASK tab=aski");
@@ -211,9 +192,6 @@ async function run(): Promise<void> {
       ]);
     } catch {
       // yut
-    }
-    if (productIds.length > 0) {
-      await pool.query(`DELETE FROM products WHERE id = ANY($1::bigint[])`, [productIds]);
     }
     await closePool();
   }

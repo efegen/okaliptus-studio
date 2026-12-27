@@ -825,53 +825,6 @@ export async function setProductStock(productId, onHand, note) {
   return ensureMutationResult(payload, "Stok güncellenemedi.");
 }
 
-// ─── Kanal eşleştirme (channel_listings) ─────────────────────────────────────
-// İç veri modeli; dış API çağrısı yok. marketplaceSyncEnabled ayarı kapalıyken
-// UI bu fonksiyonları hiç çağırmaz.
-
-export async function getProductChannels(productId) {
-  const payload = await apiGet(`/products/${encodeURIComponent(productId)}/channels`);
-  if (!Array.isArray(payload?.data)) throw new Error("Kanal listesi alınamadı.");
-  return payload.data;
-}
-
-export async function createProductChannel(productId, input) {
-  const payload = await apiRequest(`/products/${encodeURIComponent(productId)}/channels`, {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
-  return ensureMutationResult(payload, "Kanal eşleştirmesi eklenemedi.");
-}
-
-export async function updateChannelListing(listingId, patch) {
-  const payload = await apiRequest(`/channels/${encodeURIComponent(listingId)}`, {
-    method: "PUT",
-    body: JSON.stringify(patch),
-  });
-  return ensureMutationResult(payload, "Kanal eşleştirmesi güncellenemedi.");
-}
-
-export async function deleteChannelListing(listingId) {
-  const payload = await apiRequest(`/channels/${encodeURIComponent(listingId)}`, {
-    method: "DELETE",
-  });
-  return ensureMutationResult(payload, "Kanal eşleştirmesi silinemedi.");
-}
-
-// ─── Trendyol sipariş önizleme (read-only) ───────────────────────────────────
-// Siparişleri GET ile çekip iç ürünlerle eşleştirilmiş önizleme döndürür. Hiçbir
-// kayıt yazmaz. marketplaceSyncEnabled kapalıyken UI bu çağrıyı göstermez.
-export async function previewTrendyolOrders(params = {}) {
-  const payload = await apiRequest("/trendyol/orders/preview", {
-    method: "POST",
-    body: JSON.stringify(params),
-  });
-  if (typeof payload?.data !== "object" || payload.data === null || Array.isArray(payload.data)) {
-    throw new Error("Sipariş önizlemesi alınamadı.");
-  }
-  return payload.data;
-}
-
 // Pazaryeri Siparişleri görünümü: TY siparişlerini TY fotoğrafı + iç ürün eşleşmesiyle
 // zenginleştirilmiş liste + sekme sayıları olarak getirir. SALT-OKUMA; stoğa dokunmaz
 // (order-sync defterinden bağımsız). marketplaceSyncEnabled kapalıysa 409, kimlik yoksa 503.
@@ -988,7 +941,7 @@ export async function getCargoChangeStatuses(packageIds, { check = false } = {})
   return payload.data;
 }
 
-// ─── Ürün eşleştirme kokpiti (iç katalog ↔ Trendyol ↔ Hepsiburada) ───────────
+// ─── Trendyol ürün listesi ───────────────────────────────────────────────────
 
 // Trendyol onaylı ürünlerini çekip yerel snapshot'a yazar (read-only). → { synced, pages, pruned }
 export async function syncTrendyolProducts() {
@@ -1016,111 +969,58 @@ export async function updateSiteProduct(key, patch) {
   return ensureMutationResult(payload, "Site ayarı kaydedilemedi.");
 }
 
-// Kokpit verisi: iç ürünler + TY/HB eşlemeleri + eşleşmeyen TY ürünleri.
-export async function getMappingOverview() {
-  const payload = await apiGet("/mapping");
-  if (typeof payload?.data !== "object" || payload.data === null || Array.isArray(payload.data)) {
-    throw new Error("Eşleştirme verisi alınamadı.");
-  }
+// ─── Stok ve fiyat (mobil): Trendyol ↔ Hepsiburada ilanları ──────────────────
+// Mağazalara yazan tek çağrı sendMarketplaceChanges; diğerleri okur ya da panelde kalır.
+
+// Stok/fiyat değişikliklerini gönderir. items: [{ trendyolId, hepsiburadaId, stock?, prices?, seen }]
+// → { status: 'sent', updates } | { status: 'changed', changed } (mağazadaki değer bu arada değişmiş)
+export async function sendMarketplaceChanges(items) {
+  const payload = await apiRequest("/marketplace-products/changes", {
+    method: "POST",
+    body: JSON.stringify({ items }),
+  });
+  return ensureMutationResult(payload, "Gönderilemedi.");
+}
+
+// Reddedilen ya da yansımayan bir değişikliğin uyarısını kapatır.
+export async function dismissMarketplaceUpdate(id) {
+  const payload = await apiRequest(`/marketplace-products/updates/${encodeURIComponent(id)}/dismiss`, { method: "POST" });
+  return ensureMutationResult(payload, "Kapatılamadı.");
+}
+
+// → { editable, stores: { trendyol, hepsiburada: { configured, syncedAt } }, listings, links, singles, updates }
+export async function getMarketplaceProducts() {
+  const payload = await apiGet("/marketplace-products");
+  if (!Array.isArray(payload?.data?.listings)) throw new Error("Ürünler alınamadı.");
   return payload.data;
 }
 
-// Barkodu eşleşen iç ürünleri TY snapshot'ına toplu bağlar. → { matched, links }
-export async function autoMatchByBarcode() {
-  const payload = await apiRequest("/mapping/auto-match", { method: "POST" });
-  return ensureMutationResult(payload, "Otomatik eşleme yapılamadı.");
+// İki mağazayı yeniden okutur. → { failed: ["trendyol"?, "hepsiburada"?] }
+export async function refreshMarketplaceProducts() {
+  const payload = await apiRequest("/marketplace-products/refresh", { method: "POST" });
+  return ensureMutationResult(payload, "Mağazalar okunamadı.");
 }
 
-// Bir orphan TY ürününü iç kataloga benimse: mode 'link' (mevcut ürüne bağla) veya
-// 'create' (yeni iç ürün oluştur + bağla). → { productId, listingId, created }
-export async function adoptChannelProduct({ channelProductId, mode, productId, name, price }) {
-  const payload = await apiRequest("/mapping/adopt", {
+export async function linkMarketplaceListings({ trendyolId, hepsiburadaId }) {
+  const payload = await apiRequest("/marketplace-products/links", {
     method: "POST",
-    body: JSON.stringify({
-      channelProductId,
-      mode,
-      productId: productId ?? null,
-      name: name ?? null,
-      price: price ?? null,
-    }),
+    body: JSON.stringify({ trendyolId, hepsiburadaId }),
   });
-  return ensureMutationResult(payload, "Eşleştirme yapılamadı.");
+  return ensureMutationResult(payload, "Eşleştirilemedi.");
 }
 
-// ─── Trendyol sipariş → stok senkronu (Model C / Faz 1) ──────────────────────
-// Siparişleri çekip iç stoğu uzlaştırır (in-process poller'ın manuel ikizi).
-// Trendyol'a hiçbir yazma yapılmaz (pull-only). marketplaceOrdersEnabled kapalıyken
-// 409 döner. → sync özeti { counted, reversed, returnPending, unmatched, units… }
-export async function syncTrendyolOrders() {
-  const payload = await apiRequest("/trendyol/orders/sync", { method: "POST" });
-  return ensureMutationResult(payload, "Siparişler senkronlanamadı.");
+export async function unlinkMarketplaceListings(linkId) {
+  const payload = await apiRequest(`/marketplace-products/links/${encodeURIComponent(linkId)}`, { method: "DELETE" });
+  return ensureMutationResult(payload, "Eşleşme kaldırılamadı.");
 }
 
-// İadeleri (claims) çekip ilgili sayılmış sipariş satırlarını "iade bekliyor"a taşır
-// → inceleme kuyruğunu besler. Trendyol'a yazmaz, stok hareketi yazmaz (Model C:
-// operatör malı sağlamsa elle ekler). marketplaceOrdersEnabled kapalıyken 409.
-// → özet { returnsRegistered, alreadyPending, inactiveClaims, unlinkedClaims, … }
-export async function syncTrendyolClaims() {
-  const payload = await apiRequest("/trendyol/claims/sync", { method: "POST" });
-  return ensureMutationResult(payload, "İadeler senkronlanamadı.");
-}
-
-// Açık inceleme kuyruğu: iade bekleyenler (operatör elle ekler) + eşleşmeyen satışlar.
-export async function getOrderReviewQueue() {
-  const payload = await apiGet("/trendyol/orders/review");
-  if (typeof payload?.data !== "object" || payload.data === null || Array.isArray(payload.data)) {
-    throw new Error("İnceleme kuyruğu alınamadı.");
-  }
-  return payload.data;
-}
-
-// Bir kuyruk kalemini "çözüldü" işaretler (stoğa dokunmaz; yalnız kuyruktan çıkarır).
-export async function resolveOrderReviewItem(id) {
-  const payload = await apiRequest(`/trendyol/orders/review/${encodeURIComponent(id)}/resolve`, {
+// "Yalnız burada satıyorum" işareti. channel: 'trendyol' | 'hepsiburada'
+export async function setMarketplaceSingle({ channel, id, single }) {
+  const payload = await apiRequest("/marketplace-products/singles", {
     method: "POST",
+    body: JSON.stringify({ channel, id, single }),
   });
-  return ensureMutationResult(payload, "Kuyruk kalemi güncellenemedi.");
-}
-
-// ─── Trendyol stok PUSH (Model C / Faz 2) ────────────────────────────────────
-// CANLI pazaryeri listelerine yazma. Çok katmanlı kilit arkasında (baseline +
-// dry-run + circuit-breaker + change-only + batch-doğrulama). UI bunları yalnız
-// stok push açıkken gösterir.
-
-// Her eşli ürünün iç açılış stoğunu o anki TY adedine hizalar + last_pushed işaretler
-// (push'un ön koşulu). Trendyol'a YAZMAZ. → { baselined, seeded, skipped… }
-export async function baselineStockPush(force = false) {
-  const payload = await apiRequest("/trendyol/stock/baseline", {
-    method: "POST",
-    body: JSON.stringify({ force: !!force }),
-  });
-  return ensureMutationResult(payload, "Baseline yapılamadı.");
-}
-
-// İç efektif stoğu TY'ye gönderir. opts:
-//   {}                        → toplu reconcile (dry-run flag'ine saygı)
-//   { force: true }           → devre kesiciyi aş
-//   { productId, live: true } → KASITLI tek-ürün CANLI yazma (dry-run'ı aşar)
-// → { mode, pushedCount, failedCount, changedCount, items, breaker, … }
-export async function runStockPush(opts = {}) {
-  const payload = await apiRequest("/trendyol/stock/push", {
-    method: "POST",
-    body: JSON.stringify({
-      force: opts.force === true,
-      productId: opts.productId ?? null,
-      live: opts.live === true,
-    }),
-  });
-  return ensureMutationResult(payload, "Stok gönderimi başarısız.");
-}
-
-// Baseline durumu + push önizlemesi (değişecek kalemler) + push hataları + flag'ler.
-export async function getStockPushStatus() {
-  const payload = await apiGet("/trendyol/stock/status");
-  if (typeof payload?.data !== "object" || payload.data === null || Array.isArray(payload.data)) {
-    throw new Error("Stok gönderim durumu alınamadı.");
-  }
-  return payload.data;
+  return ensureMutationResult(payload, "İşaretlenemedi.");
 }
 
 export async function archiveProduct(productId) {

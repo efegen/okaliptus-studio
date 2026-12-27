@@ -7,6 +7,7 @@ import { startOrderPoller, stopOrderPoller } from "./services/trendyol/order-pol
 import { startHepsiburadaOrderPoller, stopHepsiburadaOrderPoller } from "./services/hepsiburada/order-poller.js";
 import { startNotificationScheduler, stopNotificationScheduler } from "./services/notification-scheduler.js";
 import { startSiteRefreshScheduler, stopSiteRefreshScheduler } from "./services/site-refresh.service.js";
+import { startMarketplaceUpdates, stopMarketplaceUpdates } from "./services/marketplace-updates.service.js";
 import { closeAllStreams } from "./services/live-sync.service.js";
 import { startSiteStats, stopSiteStats } from "./services/site-stats.service.js";
 
@@ -42,6 +43,10 @@ async function main(): Promise<void> {
   // 20 saniyede bir yazar, günde birkaç kez özet çıkarır (bkz. site-stats.service.ts).
   startSiteStats();
 
+  // Mağazalara gönderilen stok/fiyat değişikliklerinin izlenmesi: önceki süreçten
+  // yarım kalan varsa sürdürür (yalnız okur, yeniden göndermez).
+  startMarketplaceUpdates();
+
   const shutdown = async (signal: string) => {
     console.log(`${signal} received, shutting down.`);
 
@@ -49,6 +54,7 @@ async function main(): Promise<void> {
     stopHepsiburadaOrderPoller();
     stopNotificationScheduler();
     stopSiteRefreshScheduler();
+    stopMarketplaceUpdates();
     await stopSiteStats();
     // Açık SSE akışları bitmeden server.close() tamamlanmaz; önce kapat ki
     // istemciler yeni sunucuya hemen yeniden bağlansın.

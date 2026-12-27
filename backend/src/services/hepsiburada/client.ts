@@ -191,7 +191,16 @@ export type HepsiburadaListing = {
   isSalable?: boolean;
   isSuspended?: boolean;
   isLocked?: boolean;
+  lockReasons?: unknown[];
   isFrozen?: boolean;
+  freezeReasons?: unknown[];
+  deactivationReasons?: unknown[];
+  // HB'nin ilan başına koyduğu sınırlar (kampanya vb.): doğruysa o yönde değişiklik kabul edilmez.
+  priceIncreaseDisabled?: boolean;
+  priceDecreaseDisabled?: boolean;
+  stockDecreaseDisabled?: boolean;
+  productId?: string;
+  variantGroupId?: string | null;
 };
 
 export type HepsiburadaListingsResponse = {
@@ -222,11 +231,15 @@ export type HepsiburadaUploadKind = "stock-uploads" | "price-uploads" | "invento
 
 export type HepsiburadaUploadResult = {
   id?: string;
-  status?: string; // "Done" | "Failed" | işleniyor
+  status?: string; // Ready → InProgress → Done | Failed (testte 6–10 sn)
   createdAt?: string;
   total?: number;
-  errors?: unknown[] | null;
-  priceValidations?: unknown[] | null;
+  // Kalem bazında hatalar; errors kod listesidir ("ListingNotFound", "DiscountedListingPriceIncrease"…).
+  errors?: Array<{ elementNo?: number; hepsiburadaSku?: string | null; merchantSku?: string | null; errors?: string[] | null }> | null;
+  // Aralık dışı fiyat: status "Done", errors boş olsa da ilan KİLİTLENİR (type MinLock / MaxLock).
+  priceValidations?: Array<{
+    hepsiburadaSku?: string | null; type?: string | null; minPrice?: number; maxPrice?: number; description?: string | null;
+  }> | null;
 };
 
 export type HepsiburadaStockUpload = { hepsiburadaSku?: string; merchantSku?: string; availableStock: number };
@@ -326,6 +339,29 @@ export type HepsiburadaImportStatus = {
   rejectReasonsMessages?: unknown[];
   matchedHbProductInfo?: unknown[];
 };
+
+// Satıcının kendi katalog ürünleri (ad, barkod, renk). Başka markaların ürününe açılmış
+// ilanlar burada YOKTUR; onların adı HB'den gelmez. Görsellerin yalnız dosya adı döner.
+export type HepsiburadaCatalogProduct = {
+  merchantSku?: string;
+  barcode?: string;
+  hbSku?: string;
+  variantGroupId?: string | null;
+  productName?: string;
+  brand?: string;
+  variantTypeAttributes?: Array<{ name?: string; value?: string; mandatory?: boolean }>;
+};
+
+export async function getMerchantProducts(params: { page?: number; size?: number } = {}) {
+  return hepsiburadaRequest<{
+    totalElements?: number;
+    totalPages?: number;
+    last?: boolean;
+    data?: HepsiburadaCatalogProduct[];
+  }>("catalog", "GET", `/api/products/all-products-of-merchant/${merchantPath()}`, {
+    query: { page: params.page ?? 0, size: params.size ?? 100 },
+  });
+}
 
 export async function getCategories(params: { page?: number; size?: number } = {}) {
   return hepsiburadaRequest<HepsiburadaEnvelope<HepsiburadaCategory[]>>("catalog", "GET", "/api/categories/get-all-categories", {

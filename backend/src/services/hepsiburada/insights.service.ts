@@ -193,7 +193,7 @@ function orderFinanceMap(records: HbFinanceRecord[]): Map<string, OrderFinance> 
 // HB SKU → görünümdeki satırın barkodu/fotoğrafı/oranları. Muhasebe kaydında
 // yalnız HB SKU ve ürün adı var; görünümden türetilen eşleşme sayesinde eski
 // siparişler aynı ürün anahtarına (barkod) ve fotoğrafa düşer.
-type SkuInfo = Pick<DisplayLine, "barcode" | "imageUrl" | "internalName" | "internalProductId" | "commissionRate" | "vatRate" | "productName">;
+type SkuInfo = Pick<DisplayLine, "barcode" | "imageUrl" | "commissionRate" | "vatRate" | "productName">;
 
 function skuInfoMap(view: DisplayOrder[], fin: Map<string, OrderFinance>): Map<string, SkuInfo> {
   const out = new Map<string, SkuInfo>();
@@ -212,8 +212,6 @@ function skuInfoMap(view: DisplayOrder[], fin: Map<string, OrderFinance>): Map<s
       out.set(sku, {
         barcode: line.barcode,
         imageUrl: line.imageUrl,
-        internalName: line.internalName,
-        internalProductId: line.internalProductId,
         commissionRate: line.commissionRate,
         vatRate: line.vatRate,
         productName: line.productName,
@@ -242,9 +240,6 @@ function ordersFromFinance(fin: Map<string, OrderFinance>, known: Set<string>, s
         unitPrice: l.quantity > 0 ? l.amount / l.quantity : l.amount,
         commissionRate: info?.commissionRate ?? null,
         vatRate: info?.vatRate ?? null,
-        matched: !!info?.internalProductId,
-        internalProductId: info?.internalProductId ?? null,
-        internalName: info?.internalName ?? null,
         imageUrl: info?.imageUrl ?? null,
         channelTitle: l.name,
         productUrl: null,

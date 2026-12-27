@@ -1,17 +1,8 @@
 // v1.6 — Trendyol Marketplace client.
 //
-// Çoğunlukla OKUMA (GET: getOrders / getApprovedProducts / getClaims / finans
-// ekstresi: getSettlements / getOtherFinancials / getCargoInvoiceItems). Model C /
-// Faz 2 ile TEK bir yazma yolu eklendi: updateStock (price-and-inventory) — yalnız
-// STOK alanını gönderir, fiyata dokunmaz. Yazmanın gerçekten uygulandığını
-// doğrulamak için getBatchRequestResult (GET) eşlik eder. Diğer yazma uçları
-// (ürün oluşturma, fiyat güncelleme, listing aç/kapat) KAPSAM DIŞI.
-//
-// !!! updateStock CANLI KATALOĞA YAZAR. Bu fonksiyon yalnız stock-push.service
-// tarafından, çok katmanlı kilit (baseline + dry-run + circuit-breaker +
-// change-only) DOĞRULANDIKTAN sonra çağrılmalı. Geliştirme/smoke'ta ASLA gerçek
-// çağrılmaz: stock-push.service enjekte client kullanır (deps.updateStock),
-// smoke offline fake enjekte eder.
+// Çoğunlukla OKUMA (GET). Üç CANLI YAZMA vardır: updateStock ve updatePrice (stok ve
+// fiyat; yalnız marketplace-store-io.ts çağırır) ile changeCargoProvider. Yazmalar yeniden
+// denenmez; sonuç getBatchRequestResult ile sorulur. Testler gerçek client'a gitmez.
 //
 // Kaynak: docs/trendyol-stage-collection.json (KESİN endpoint/method/header
 // kaynağı). Collection STAGE; base URL ve kimlik env'den gelir, demo token
@@ -335,11 +326,17 @@ export async function getCargoInvoiceItems(
 //   price:{salePrice,listPrice}, onSale, archived, productUrl } ] } ] }
 // barkod/stok/fiyat ürün üstünde DEĞİL, variants[] içindedir.
 
+// Ürün (renk gibi) ya da varyant (beden gibi) düzeyinde özellik.
+export type TrendyolAttribute = { attributeId?: number; attributeName?: string; attributeValue?: string };
+
 export type TrendyolVariant = {
   barcode?: string;
   stockCode?: string;
+  attributes?: TrendyolAttribute[];
   onSale?: boolean;
   archived?: boolean;
+  locked?: boolean;
+  lockReason?: string | null;
   productUrl?: string;
   stock?: { quantity?: number };
   price?: { salePrice?: number; listPrice?: number; priceSeenByCustomer?: number };
@@ -352,6 +349,7 @@ export type TrendyolProduct = {
   brand?: string | { id?: number; name?: string };
   category?: string;
   images?: Array<{ url?: string }>;
+  attributes?: TrendyolAttribute[];
   variants?: TrendyolVariant[];
 };
 
@@ -384,112 +382,15 @@ export async function getApprovedProducts(
   return trendyolGetJson<TrendyolProductsResponse>(url, "Trendyol ürünleri alınamadı");
 }
 
-// ── İadeler / claims (read-only) ────────────────────────────────────────────
-//
-// GET {base}/integration/order/sellers/{sellerId}/claims  (collection
-//   "Returned Orders Integration → Getting Returned Orders").
-// PROD'a yapılan canlı read-only çağrıyla doğrulanan yanıt şekli:
-//   { totalElements, totalPages, page, size, content: [ {
-//       claimId, orderNumber, claimDate (ms), items: [ {
-//         orderLine: { id, barcode, merchantSku, productName },  // id = orderLineId
-//         claimItems: [ { id, orderLineItemId, claimItemStatus:{name},
-//                         trendyolClaimItemReason:{code,name}, resolved } ]
-//   } ] } ] }
-// ÖNEMLİ: pencere `startDate`/`endDate` (ms) ile CLAIM TARİHİNE göre süzülür
-// (orders gibi `beginDate`/`endDate` DEĞİL — onlar yok sayılıp hepsini döndürür).
-// items[].orderLine.id, orders ucundaki lines[].id ile AYNI uzaydadır → iade,
-// (orderNumber, orderLine.id) ile sayılmış sipariş satırına bağlanır.
-
-export type TrendyolClaimOrderLine = {
-  id?: number | string; // orderLineId — orders lines[].id ile eşleşir
-  barcode?: string;
-  merchantSku?: string;
-  productName?: string;
-};
-
-export type TrendyolClaimReason = {
-  id?: number;
-  name?: string;
-  code?: string;
-  externalReasonId?: number;
-};
-
-export type TrendyolClaimItem = {
-  id?: string; // claimItemId (birim bazlı)
-  orderLineItemId?: number | string; // birim bazlı id (orderLine.id'den AYRI uzay)
-  claimItemStatus?: { name?: string }; // Accepted / Cancelled / Rejected / WaitingInAction …
-  trendyolClaimItemReason?: TrendyolClaimReason;
-  customerClaimItemReason?: TrendyolClaimReason;
-  resolved?: boolean;
-};
-
-export type TrendyolClaimLine = {
-  orderLine?: TrendyolClaimOrderLine;
-  claimItems?: TrendyolClaimItem[];
-};
-
-export type TrendyolClaim = {
-  id?: string;
-  claimId?: string;
-  orderNumber?: string;
-  orderDate?: number;
-  claimDate?: number; // ms epoch — pencere bu alana göre süzülür
-  customerFirstName?: string;
-  customerLastName?: string;
-  items?: TrendyolClaimLine[];
-};
-
-export type TrendyolClaimsResponse = {
-  page?: number;
-  size?: number;
-  totalPages?: number;
-  totalElements?: number;
-  content?: TrendyolClaim[];
-};
-
-export type GetClaimsParams = {
-  // ms epoch (claimDate penceresi; orders ile aynı param adları)
-  startDate?: number;
-  endDate?: number;
-  page?: number;
-  size?: number;
-  claimItemStatus?: string; // sunucu-taraflı süzme; biz kullanmıyoruz (istemcide sınıflandırıyoruz)
-  orderByField?: string;
-  orderByDirection?: "ASC" | "DESC";
-};
-
-// GET iadeler. Read-only. Orders ile aynı kimlik/timeout/hata sarmalama.
-export async function getClaims(params: GetClaimsParams = {}): Promise<TrendyolClaimsResponse> {
-  if (!isTrendyolConfigured()) {
-    throw new TrendyolNotConfiguredError();
-  }
-
-  const url = new URL(
-    `${env.trendyolApiBaseUrl}/integration/order/sellers/${env.trendyolSellerId}/claims`,
-  );
-  if (params.startDate !== undefined) url.searchParams.set("startDate", String(params.startDate));
-  if (params.endDate !== undefined) url.searchParams.set("endDate", String(params.endDate));
-  if (params.page !== undefined) url.searchParams.set("page", String(params.page));
-  if (params.size !== undefined) url.searchParams.set("size", String(params.size));
-  if (params.claimItemStatus) url.searchParams.set("claimItemStatus", params.claimItemStatus);
-  if (params.orderByField) url.searchParams.set("orderByField", params.orderByField);
-  if (params.orderByDirection) url.searchParams.set("orderByDirection", params.orderByDirection);
-
-  return trendyolGetJson<TrendyolClaimsResponse>(url, "Trendyol iadeleri alınamadı");
-}
-
-// ── Stok güncelleme / YAZMA (Model C / Faz 2) ───────────────────────────────
+// ── Stok ve fiyat güncelleme / CANLI YAZMA ──────────────────────────────────
 //
 // POST {base}/integration/inventory/sellers/{sellerId}/products/price-and-inventory
-// Collection "Stock and Price Update (Stok ve Fiyat Güncelleme)" gövdesi:
-//   { "items": [ { "barcode", "quantity", "salePrice"?, "listPrice"? } ] }
-// Yanıt async batch: { "batchRequestId": "..." }. Asıl uygulanma sonucu AYRI
-// uçtan (getBatchRequestResult) sorgulanır; 2xx-submit "uygulandı" DEMEK DEĞİLDİR.
+//   { "items": [ { "barcode", "quantity"?, "salePrice"?, "listPrice"? } ] }
+// Yanıt async batch: { "batchRequestId": "..." }; 2xx "uygulandı" DEMEK DEĞİLDİR,
+// sonuç getBatchRequestResult'tan kalem kalem okunur.
 //
-// STOK-ONLY: yalnız { barcode, quantity }. Tip salePrice/listPrice TAŞIMAZ ve
-// updateStock gövdeyi bu iki alana indirgeyerek kurar (whitelist) → buggy/kötü bir
-// çağıran bile TY'ye fiyat gönderemez (#5 ağ sınırında zorlanır). Fiyat TY'de
-// yönetilir; ileride fiyat-passthrough gerekirse AYRI ve açık bir metot eklenir.
+// Stok ve fiyat iki ayrı metottur: updateStock gövdeyi yalnız barcode + quantity ile
+// kurar, yanlış bir çağıran bile stok gönderirken fiyatı değiştiremez.
 export type TrendyolStockItem = {
   barcode: string;
   quantity: number;
@@ -507,21 +408,27 @@ export async function updateStock(items: TrendyolStockItem[]): Promise<TrendyolB
     // Boş gönderim anlamsız; çağıran zaten boşsa hiç çağırmamalı (savunmacı).
     return {};
   }
+  // STOK-ONLY whitelist: gövdeyi yalnız barcode+quantity ile yeniden kur; gelen
+  // nesnedeki başka HİÇBİR alan (özellikle fiyat) tele çıkmaz.
+  return postPriceAndInventory(
+    items.map((i) => ({ barcode: i.barcode, quantity: i.quantity })),
+    "Trendyol stok güncellemesi gönderilemedi",
+  );
+}
 
+// İki yazmanın ortak isteği. Yeniden DENENMEZ (yazma).
+async function postPriceAndInventory(items: unknown[], errLabel: string): Promise<TrendyolBatchSubmitResponse> {
+  if (!isTrendyolConfigured()) throw new TrendyolNotConfiguredError();
   const url = new URL(
     `${env.trendyolApiBaseUrl}/integration/inventory/sellers/${env.trendyolSellerId}/products/price-and-inventory`,
   );
-
-  // STOK-ONLY whitelist: gövdeyi yalnız barcode+quantity ile yeniden kur; gelen
-  // nesnedeki başka HİÇBİR alan (özellikle fiyat) tele çıkmaz.
-  const safeItems = items.map((i) => ({ barcode: i.barcode, quantity: i.quantity }));
 
   let res: Response;
   try {
     res = await fetch(url, {
       method: "POST",
       headers: { ...buildHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ items: safeItems }),
+      body: JSON.stringify({ items }),
       signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
     });
   } catch (err) {
@@ -536,10 +443,42 @@ export async function updateStock(items: TrendyolStockItem[]): Promise<TrendyolB
     } catch {
       // yut
     }
-    throw new TrendyolApiError(res.status, `Trendyol stok güncellemesi gönderilemedi (HTTP ${res.status}). ${body}`);
+    throw new TrendyolApiError(res.status, `${errLabel} (HTTP ${res.status}). ${body}`);
   }
 
   return (await res.json()) as TrendyolBatchSubmitResponse;
+}
+
+// Fiyat yazma (Stok ve fiyat ekranı). Stoktan BİLEREK ayrı metot: updateStock gövdesi
+// fiyat taşıyamaz, bu da adet taşıyamaz. listPrice, salePrice'tan düşük olamaz (TY kuralı).
+export type TrendyolPriceItem = { barcode: string; salePrice: number; listPrice: number };
+
+export async function updatePrice(items: TrendyolPriceItem[]): Promise<TrendyolBatchSubmitResponse> {
+  if (items.length === 0) return {};
+  return postPriceAndInventory(
+    items.map((i) => ({ barcode: i.barcode, salePrice: i.salePrice, listPrice: i.listPrice })),
+    "Trendyol fiyat güncellemesi gönderilemedi",
+  );
+}
+
+// GET {base}/integration/product/sellers/{sellerId}/products/approved/inventory-and-price?barcode=…
+// Tek ilanın mağazadaki anlık stok ve fiyatı (yalnız okuma). Listede yoksa null.
+export type TrendyolLiveListing = { barcode?: string; quantity?: number; salePrice?: number; listPrice?: number };
+
+export async function getLiveListing(barcode: string): Promise<TrendyolLiveListing | null> {
+  if (!isTrendyolConfigured()) throw new TrendyolNotConfiguredError();
+  const url = new URL(
+    `${env.trendyolApiBaseUrl}/integration/product/sellers/${env.trendyolSellerId}/products/approved/inventory-and-price`,
+  );
+  url.searchParams.set("barcode", barcode);
+  url.searchParams.set("page", "0");
+  url.searchParams.set("size", "100");
+  const res = await trendyolGetJson<{ content?: Array<{ variants?: TrendyolLiveListing[] }> }>(url, "Trendyol ilanı okunamadı");
+  for (const content of res.content ?? []) {
+    const hit = (content.variants ?? []).find((v) => String(v.barcode ?? "") === barcode);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 // GET {base}/integration/product/sellers/{sellerId}/products/batch-requests/{batchRequestId}
