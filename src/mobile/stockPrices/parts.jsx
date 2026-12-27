@@ -13,7 +13,6 @@ function Svg({ size = 20, strokeWidth = 1.8, children, ...rest }) {
 export const StkIcon = {
   Back: (p) => <Svg size={22} {...p}><path d="m15 6-6 6 6 6" /></Svg>,
   Search: (p) => <Svg {...p}><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5" /></Svg>,
-  Refresh: (p) => <Svg {...p}><path d="M3.5 11a8.6 8.6 0 0 1 14.7-5L21 8.8M21 3.6v5.2h-5.2M20.5 13a8.6 8.6 0 0 1-14.7 5L3 15.2M3 20.4v-5.2h5.2" /></Svg>,
   Close: (p) => <Svg {...p}><path d="M6 6l12 12M18 6 6 18" /></Svg>,
   Down: (p) => <Svg size={16} strokeWidth={2} {...p}><path d="m6 9 6 6 6-6" /></Svg>,
   Check: (p) => <Svg size={18} {...p}><path d="m5 12 4.5 4.5L19 7" /></Svg>,
@@ -33,10 +32,11 @@ export function StoreDot({ store, label = false }) {
   );
 }
 
-// Trendyol'un görsel sunucusu küçültülmüş kopya verir (…/mnresize/<en>/<boy>/…).
-// Vermezse aşağıda asıl görsele dönülür.
+// İki mağazanın görsel sunucusu da istenen boyda kopya verir (Trendyol
+// …/mnresize/<en>/<boy>/…, Hepsiburada …/s/<n>/<en>/…). Vermezse aşağıda asıl görsele dönülür.
 function resized(url, width) {
-  return url.replace(/^(https:\/\/[^/]*dsmcdn\.com)\/(?!mnresize\/)/, `$1/mnresize/${width}/${width * 1.5}/`);
+  const hb = url.replace(/^(https:\/\/productimages\.hepsiburada\.net\/s\/\d+)\/\d+\//, `$1/${width}/`);
+  return hb.replace(/^(https:\/\/[^/]*dsmcdn\.com)\/(?!mnresize\/)/, `$1/mnresize/${width}/${width * 1.5}/`);
 }
 
 /** Ürün fotoğrafı; yoksa ya da açılmazsa yer tutucu. */

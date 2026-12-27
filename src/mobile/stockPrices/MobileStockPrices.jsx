@@ -3,7 +3,7 @@
 // Ürün 1. Hesaplar stockPriceModel.js'te.
 //
 // Mağazalara yazan tek yol ürün sayfasındaki "Kaydet"tir ve Ayarlar → Pazaryeri →
-// "Stok ve fiyat gönderme" kapalıyken (varsayılan) düzenleme hiç görünmez. Eşitleme
+// "Stok ve fiyat gönderme" kapalıyken (varsayılan) düzenleme hiç görünmez. Yenileme
 // yalnız okur, eşleştirme panelde durur.
 //
 // Dokunma kuralı: satır ürün sayfasını açar. Seçenekli üründe ad/fotoğraf sayfayı,
@@ -32,6 +32,7 @@ import {
   isSelling,
   isSending,
   isTroubled,
+  listingName,
   matchesQuery,
   money,
   needsLook,
@@ -49,9 +50,11 @@ const STALE_MS = 5 * 60 * 1000;
 // Süren bir gönderim varken durum bu sıklıkta sorulur (mağazaya değil, panele).
 const PENDING_MS = 3 * 1000;
 
+// `off`: satışta olmayanları da gösterir (eşleşme satıştan bağımsızdır).
 const FILTERS = [
   { id: 'look', label: 'Sorunlu', test: needsLook, empty: 'Sorunlu ürün kalmadı' },
   { id: 'open', label: 'Eşleşmeyen', test: (u) => u.status === 'open', empty: 'Eşleşmeyen ürün kalmadı' },
+  { id: 'linked', label: 'Eşleşen', test: (u) => u.status === 'linked', off: true, empty: 'Henüz eşleşen ürün yok' },
   { id: 'low', label: 'Azalan', test: isLow, empty: 'Azalan ürün yok' },
 ];
 
@@ -110,9 +113,11 @@ function troubleText(unit) {
   return null;
 }
 
-function rowMeta(unit, { scope, child, off }) {
+function rowMeta(unit, { scope, child, off, partner }) {
   if (isSending(unit)) return { text: 'Gönderiliyor…' };
   if (isTroubled(unit)) return troubleText(unit);
+  // "Eşleşen" süzgecinde her satır neyle eşleştiğini söyler.
+  if (partner && unit.status === 'linked') return { text: listingName(unit.hepsiburada), dot: 'hepsiburada' };
   if (off) return { text: unit.stock > 0 ? 'Satışa kapalı' : 'Tükendi' };
   if (unit.differs) return { text: 'Adetler farklı', tone: 'amber' };
   if (unit.status === 'open' && scope === 'hepsi') return { text: `${STORES[unit.store].name} ilanı`, dot: child ? null : unit.store };
@@ -136,7 +141,7 @@ function familyMeta(units, words, off) {
 function Meta({ meta }) {
   return (
     <span className={`stk-meta${meta.tone ? ` is-${meta.tone}` : ''}`}>
-      {meta.dot && <StoreDot store={meta.dot} />}{meta.text}
+      {meta.dot && <StoreDot store={meta.dot} />}<span>{meta.text}</span>
     </span>
   );
 }
@@ -320,6 +325,7 @@ export function MobileStockPrices({ onBack }) {
   const selling = scoped.filter((u) => isSelling(u, scope));
   const activeFilter = FILTERS.find((f) => f.id === filter) || null;
   const q = (search ?? '').trim();
+  const partner = filter === 'linked';
   const visible = (u) => (!activeFilter || activeFilter.test(u)) && matchesQuery(u, q);
   const countOf = (s) => model.units.filter((u) => isSelling(u, s)).length;
 
@@ -342,7 +348,7 @@ export function MobileStockPrices({ onBack }) {
       if (units.length === 1) {
         const u = shown[0];
         out.push(
-          <Row key={u.key} {...common} units={[u]} name={u.name} imageUrl={u.imageUrl} meta={rowMeta(u, { scope, off })}
+          <Row key={u.key} {...common} units={[u]} name={u.name} imageUrl={u.imageUrl} meta={rowMeta(u, { scope, off, partner })}
             onOpen={() => setProductRef(unitRef(u))} />,
         );
         continue;
@@ -358,7 +364,7 @@ export function MobileStockPrices({ onBack }) {
         for (const u of shown) {
           out.push(
             <Row key={u.key} {...common} child units={[u]} name={u.variant || u.name} imageUrl={u.imageUrl}
-              meta={rowMeta(u, { scope, off, child: true })} onOpen={() => setProductRef(unitRef(u))} />,
+              meta={rowMeta(u, { scope, off, child: true, partner })} onOpen={() => setProductRef(unitRef(u))} />,
           );
         }
       }
@@ -367,16 +373,16 @@ export function MobileStockPrices({ onBack }) {
   }
 
   const rows = rowsFor(selling, false);
-  const offUnits = activeFilter ? [] : scoped.filter((u) => !isSelling(u, scope) && matchesQuery(u, q));
-  const offOpen = showOff || Boolean(q);
+  const offUnits = activeFilter && !activeFilter.off ? [] : scoped.filter((u) => !isSelling(u, scope) && visible(u));
+  const offOpen = showOff || Boolean(q || activeFilter);
   const failed = refresh.data?.failed ?? [];
 
   let status = '';
-  if (refresh.isPending) status = 'Eşitleniyor…';
-  else if (refresh.isError) status = 'Eşitlenemedi, tekrar dene';
+  if (refresh.isPending) status = 'Yenileniyor…';
+  else if (refresh.isError) status = 'Yenilenemedi';
   else if (failed.length > 0) {
     status = `${failed.map((s) => STORES[s].name).join(' ve ')} okunamadı`;
-  } else if (syncedAt) status = `Son eşitleme ${syncText(syncedAt)}`;
+  } else if (syncedAt) status = `Son yenileme ${syncText(syncedAt)}`;
 
   const productUnit = findUnit(model, productRef);
   const matchUnit = findUnit(model, matchRef);
@@ -422,12 +428,12 @@ export function MobileStockPrices({ onBack }) {
             <button type="button" className="stk-iconbtn" onClick={onBack} aria-label="Geri"><StkIcon.Back /></button>
             <div className="stk-head-text">
               <h1>Stok ve fiyat</h1>
-              <p role="status" className={failed.length > 0 || refresh.isError ? 'stk-warn' : undefined}>{status}</p>
+              <div className="stk-head-sub">
+                <p role="status" className={failed.length > 0 || refresh.isError ? 'stk-warn' : undefined}>{status}</p>
+                {!refresh.isPending && <button type="button" onClick={() => refresh.mutate()}>Yenile</button>}
+              </div>
             </div>
-            <button type="button" className="stk-iconbtn" onClick={() => setSearch('')} aria-label="Ürün ara"><StkIcon.Search /></button>
-            <button type="button" className="stk-iconbtn" onClick={() => refresh.mutate()} disabled={refresh.isPending} aria-label="Şimdi eşitle">
-              <StkIcon.Refresh className={refresh.isPending ? 'stk-spin' : undefined} />
-            </button>
+            <button type="button" className="stk-searchbtn" onClick={() => setSearch('')} aria-label="Ürün ara"><StkIcon.Search size={18} />Ara</button>
           </header>
         ) : (
           <div className="stk-head is-search">
@@ -448,7 +454,7 @@ export function MobileStockPrices({ onBack }) {
         </div>
         <div className="stk-filters" role="group" aria-label="Süzgeç">
           {FILTERS.map((f) => {
-            const n = selling.filter(f.test).length;
+            const n = (f.off ? scoped : selling).filter(f.test).length;
             const on = filter === f.id;
             if (f.id === 'look' && n === 0 && !on) return null;
             return (

@@ -152,6 +152,38 @@ describe('liste', () => {
     expect(screen.getByText('Satışa kapalı')).toBeInTheDocument(); // Turuncu: HB'de kapalı
   });
 
+  it('Eşleşen süzgeci bütün eşleri, satışta olmayanlarla birlikte ve neyle eşleştiğini yazarak gösterir', async () => {
+    const data = sample();
+    data.listings.push(hb('H-MAV', { group: 'OKY-BUH', title: 'Buhurdanlık mavi HB', stock: 0 }));
+    data.links.push({ id: '3', trendyolId: 'T-MAV', hepsiburadaId: 'H-MAV' });
+    open(data);
+    fireEvent.click(await screen.findByRole('button', { name: 'Eşleşen 3' }));
+    expect(screen.queryByText('Lavanta Göz Yastığı')).toBeNull();
+    expect(screen.getByText('Lotus Buhurdanlık | Seramik, siyah')).toBeInTheDocument();
+    expect(screen.getByText('Lotus Buhurdanlık, mavi')).toBeInTheDocument(); // stoğu yok, yine görünür
+    expect(screen.getByText('Buhurdanlık mavi HB')).toBeInTheDocument();
+    expect(screen.queryByText('Turuncu')).toBeNull();
+  });
+
+  it('hiç eşleşme yokken Eşleşen süzgeci bunu söyler', async () => {
+    open(sample({ links: [] }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Eşleşen 0' }));
+    expect(screen.getByText('Henüz eşleşen ürün yok')).toBeInTheDocument();
+  });
+
+  it('Hepsiburada ilanı kendi fotoğrafını gösterir, eşleşince Trendyol fotoğrafı öndedir', () => {
+    const photo = 'https://productimages.hepsiburada.net/s/777/500/1.jpg';
+    const m = buildModel(sample({ listings: [ty('A', { imageUrl: 'https://cdn.dsmcdn.com/a.jpg' }), hb('B', { imageUrl: photo }), hb('C', { imageUrl: photo })], links: [{ id: '1', trendyolId: 'A', hepsiburadaId: 'B' }], singles: [] }));
+    expect(findUnit(m, { channel: 'hepsiburada', id: 'C' }).imageUrl).toBe(photo);
+    expect(findUnit(m, { channel: 'trendyol', id: 'A' }).imageUrl).toBe('https://cdn.dsmcdn.com/a.jpg');
+  });
+
+  it('Yenile düğmesi mağazaları yeniden okur', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yenile' }));
+    await waitFor(() => expect(api.refreshMarketplaceProducts).toHaveBeenCalledTimes(1));
+  });
+
   it('seçenekler açılınca farklı adetler iki mağaza için ayrı yazar', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Lotus Buhurdanlık, seçenekleri göster' }));
@@ -164,7 +196,7 @@ describe('liste', () => {
     const { unmount } = open();
     await screen.findByText('Lotus Buhurdanlık');
     expect(api.refreshMarketplaceProducts).not.toHaveBeenCalled();
-    expect(screen.getByText(/^Son eşitleme/)).toBeInTheDocument();
+    expect(screen.getByText(/^Son yenileme/)).toBeInTheDocument();
     unmount();
 
     api.refreshMarketplaceProducts.mockResolvedValue({ failed: ['hepsiburada'] });
@@ -215,11 +247,15 @@ describe('elle eşleştirme', () => {
     open(sample({ singles: [] }));
     fireEvent.click(await screen.findByRole('button', { name: 'Cadı Figürlü Tütsülük, Hepsiburada’da eşini seç' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Hepsiburada’da hangisi?')).toBeInTheDocument();
+    expect(within(dialog).getByText('Eşini seç')).toBeInTheDocument();
+    // Seçilen ürün listenin üstünde durur, aday seçilince de yerinde kalır.
+    const chosen = () => within(dialog).getByText('Trendyol, seçtiğin ürün').closest('.stk-pair-card');
+    expect(chosen()).toHaveTextContent('Cadı Figürlü Tütsülük');
     fireEvent.change(within(dialog).getByLabelText('Eşini ara'), { target: { value: 'ylang' } });
     const cands = dialog.querySelectorAll('.stk-cand');
     expect(cands).toHaveLength(1);
     fireEvent.click(cands[0]);
+    expect(chosen()).toHaveTextContent('Cadı Figürlü Tütsülük');
     expect(api.linkMarketplaceListings).not.toHaveBeenCalled();
     expect(within(dialog).getByText('Aynı ürün mü?')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Eşle' }));
@@ -230,7 +266,7 @@ describe('elle eşleştirme', () => {
     open(sample({ links: [], singles: [] }));
     fireEvent.click(await screen.findByRole('button', { name: 'Cadı Figürlü Tütsülük, Hepsiburada’da eşini seç' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Hepsiburada’da hangisi?')).toBeInTheDocument();
+    expect(within(dialog).getByText('Eşini seç')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Kapat' }));
     fireEvent.click(screen.getByLabelText('Lavanta Göz Yastığı, Hepsiburada’da eşini seç'));
     expect(await screen.findByText('Aynı ürün mü?')).toBeInTheDocument();

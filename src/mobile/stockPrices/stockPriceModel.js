@@ -77,7 +77,7 @@ function makeUnit(listing, partner, link, single) {
     variant: face.variant || hb?.variant || null,
     variantType: face.variantType || hb?.variantType || null,
     code: face.stockCode || face.id,
-    imageUrl: ty?.imageUrl || null,
+    imageUrl: ty?.imageUrl || hb?.imageUrl || null,
     differs,
     // Adetler farklıyken tek sayı gerekirse düşük olan: elde olduğundan fazlasını söyleme.
     stock: ty && hb ? Math.min(ty.stock, hb.stock) : face.stock,

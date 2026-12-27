@@ -8,6 +8,7 @@
 import { pool } from "../db/connection.js";
 import { AppError, ValidationError } from "./errors.js";
 import { isHepsiburadaConfigured } from "./hepsiburada/client.js";
+import { fillHepsiburadaPhotos } from "./hepsiburada/listing-photos.service.js";
 import { syncHepsiburadaListings } from "./hepsiburada/listing-sync.service.js";
 import { listUpdates, settleLateUpdates, type StoreChannel, type StoreUpdate } from "./marketplace-updates.service.js";
 import { getSettings } from "./settings.service.js";
@@ -113,7 +114,7 @@ function toListing(r: Row): StoreListing {
     noPriceIncrease: r.no_increase === true,
     noPriceDecrease: r.no_decrease === true,
     noStockDecrease: r.no_stock_decrease === true,
-    imageUrl: r.channel === "trendyol" ? httpsUrl(r.image_url, "dsmcdn.com") : null,
+    imageUrl: httpsUrl(r.image_url, r.channel === "trendyol" ? "dsmcdn.com" : "productimages.hepsiburada.net"),
     // HB ilan adresi vermez; "…-p-<SKU>" kalıbı baştaki addan bağımsız olarak doğru sayfaya gider.
     url: r.channel === "trendyol"
       ? httpsUrl(r.product_url, "trendyol.com")
@@ -176,6 +177,16 @@ export type RefreshResult = { failed: StoreChannel[] };
 
 let refreshing: Promise<RefreshResult> | null = null;
 
+/** İlanlar, ardından eksik fotoğraflar. Fotoğraf bulunamaması yenilemeyi düşürmez. */
+async function readHepsiburada(): Promise<void> {
+  await syncHepsiburadaListings();
+  try {
+    await fillHepsiburadaPhotos();
+  } catch (err) {
+    console.error("[stok-fiyat] Hepsiburada fotoğrafları okunamadı:", err instanceof Error ? err.message : err);
+  }
+}
+
 /**
  * İki mağazayı yeniden okur (yalnız GET). Biri düşerse diğeri yine yenilenir ve düşen
  * `failed` içinde döner; onun eski listesi ekranda kalır. Aynı anda gelen istekler tek
@@ -187,7 +198,7 @@ export async function refreshMarketplaceProducts(deps: RefreshDeps = {}): Promis
     const configured = deps.isConfigured ?? ((c) => (c === "trendyol" ? isTrendyolConfigured() : isHepsiburadaConfigured()));
     const run: Record<StoreChannel, () => Promise<unknown>> = {
       trendyol: deps.trendyol ?? (() => guardedProductSync()),
-      hepsiburada: deps.hepsiburada ?? (() => syncHepsiburadaListings()),
+      hepsiburada: deps.hepsiburada ?? readHepsiburada,
     };
     const failed: StoreChannel[] = [];
     await Promise.all(

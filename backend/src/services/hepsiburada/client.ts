@@ -341,7 +341,8 @@ export type HepsiburadaImportStatus = {
 };
 
 // Satıcının kendi katalog ürünleri (ad, barkod, renk). Başka markaların ürününe açılmış
-// ilanlar burada YOKTUR; onların adı HB'den gelmez. Görsellerin yalnız dosya adı döner.
+// ilanlar burada YOKTUR; onların adı HB'den gelmez. Görsellerin yalnız dosya adı döner
+// (gerçek adres sipariş satırlarındadır: listing-photos.service.ts).
 export type HepsiburadaCatalogProduct = {
   merchantSku?: string;
   barcode?: string;

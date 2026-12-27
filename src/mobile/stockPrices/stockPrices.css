@@ -25,8 +25,19 @@
   flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px;
   background: transparent; color: var(--ink-2); display: grid; place-items: center; cursor: pointer;
 }
+.stk-searchbtn {
+  flex: none; height: 42px; min-height: 42px; margin: 0 8px 0 4px; padding: 0 16px 0 13px; border: 1px solid var(--line-2); border-radius: 12px;
+  background: var(--surface); color: var(--ink); display: flex; align-items: center; gap: 7px; font-size: 14.5px; font-weight: 600; cursor: pointer;
+}
+.stk-searchbtn:active { background: var(--stk-fill); }
+.stk-head-sub { display: flex; align-items: baseline; gap: 8px; }
+.stk-head-sub button {
+  position: relative; flex: none; min-height: 0; padding: 0; border: 0; background: transparent; color: var(--ink-2);
+  font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+/* Yazı küçük, dokunma alanı büyük. */
+.stk-head-sub button::after { content: ''; position: absolute; inset: -14px -14px -12px -8px; }
 .stk-iconbtn:active { background: var(--stk-fill); }
-.stk-spin { animation: stk-spin 900ms linear infinite; }
 @keyframes stk-spin { to { transform: rotate(360deg); } }
 .stk-search {
   flex: 1; height: 46px; box-sizing: border-box; display: flex; align-items: center; gap: 9px;
@@ -69,6 +80,7 @@
 .stk-meta { display: flex; align-items: center; gap: 4px; font-size: 12.5px; line-height: 1.25; color: var(--ink-3); overflow-wrap: anywhere; }
 .stk-meta.is-amber, .stk-warn { color: var(--amber-ink) !important; }
 .stk-meta.is-bad, .stk-bad { color: var(--warn-ink) !important; }
+.stk-row .stk-meta > span:not(.stk-dot) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .stk-num { font-size: 14.5px; }
 
 /* ── Fotoğraf ── */
@@ -278,6 +290,6 @@ button.stk-two-cell[aria-pressed="true"] { border-color: var(--ink); box-shadow:
   font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
 }
 @media (prefers-reduced-motion: reduce) {
-  .stk-spin, .stk-dotspin { animation: none; }
+  .stk-dotspin { animation: none; }
   .stk-chev { transition: none; }
 }

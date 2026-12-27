@@ -12,7 +12,8 @@
  *   6. "Yalnız burada" işareti: konur, eşleşince kalkar, eşleşmiş ilana konamaz.
  *   7. Eşleştirme ve kaldırma stok/fiyata dokunmaz; bağ, ilan listeden düşse de durur.
  *   8. Yenileme: bir mağaza düşerse diğeri yenilenir; aynı anda iki istek tek okuma yapar.
- *   9. HTTP uçları: oturumsuz 401, eşleştir / işaretle / kaldır, eski /mapping yok,
+ *   9. HB fotoğrafları geçmiş siparişten bulunur, senkronda korunur, boşuna tekrar aranmaz.
+ *  10. HTTP uçları: oturumsuz 401, eşleştir / işaretle / kaldır, eski /mapping yok,
  *      pazaryeri kapalıysa 409. (Asistan kapısı: smoke 38.)
  *
  * ÇALIŞTIRMA: cd backend && npx tsx scripts/smoke/57-marketplace-products.ts
@@ -23,6 +24,7 @@ import type { AddressInfo } from "node:net";
 import { pool } from "../../src/db/connection.js";
 import { createApp } from "../../src/server/app.js";
 import { login, logout } from "../../src/services/auth.service.js";
+import { fillHepsiburadaPhotos, resetListingPhotoLookup } from "../../src/services/hepsiburada/listing-photos.service.js";
 import { hepsiburadaVariantLabel, syncHepsiburadaListings } from "../../src/services/hepsiburada/listing-sync.service.js";
 import type { HepsiburadaCatalogProduct, HepsiburadaListing } from "../../src/services/hepsiburada/client.js";
 import {
@@ -194,7 +196,45 @@ async function run(): Promise<void> {
     assertEqual(b.failed.join(), "hepsiburada", "ikinci istek aynı sonucu alır");
     assertEqual(tyReads, 1, "aynı anda iki istek tek okuma");
 
-    step("9. HTTP uçları");
+    step("9. Hepsiburada fotoğrafları");
+    const photo = (n: string) => `https://productimages.hepsiburada.net/s/777/{size}/${n}.jpg`;
+    let windows = 0;
+    const asked: string[] = [];
+    const photoDeps = {
+      fetchSales: async (p: { from: string; to: string; offset: number }) => {
+        windows += 1;
+        if ((Date.parse(p.to) - Date.parse(p.from)) / 86_400_000 > 30) throw new Error("aralık 1 aydan uzun");
+        return [
+          { sku: P + "HB-SIYAH", orderNumber: "S1" },
+          { sku: P + "HB-SARI", orderNumber: "S1" },
+          { sku: P + "HB-ADSIZ", orderNumber: "S2" },
+        ];
+      },
+      fetchOrderLines: async (order: string) => {
+        asked.push(order);
+        return order === "S1"
+          ? [{ sku: P + "HB-SIYAH", productImageUrlFormat: photo("siyah") }, { sku: P + "HB-SARI", productImageUrlFormat: photo("sari") }]
+          : [{ sku: P + "HB-ADSIZ", productImageUrlFormat: "https://evil.example.com/{size}/a.jpg" }];
+      },
+    };
+    resetListingPhotoLookup();
+    const p1 = await fillHepsiburadaPhotos(photoDeps);
+    assertEqual(p1.found, 2, "iki ilanın fotoğrafı bulundu");
+    assertEqual(asked.sort().join(), "S1,S2", "ortak sipariş bir kez soruldu");
+    const photoOf = async (id: string) => (await mine()).listings.find((l) => l.id === P + id)!.imageUrl;
+    assertEqual(await photoOf("HB-SIYAH"), "https://productimages.hepsiburada.net/s/777/500/siyah.jpg", "adres 500'lük boyla döner");
+    assertEqual(await photoOf("HB-ADSIZ"), null, "yabancı adres alınmaz");
+    await syncHepsiburadaListings({ fetchListings: hbPages(HB_LISTINGS), fetchCatalog: catalog });
+    assert((await photoOf("HB-SARI")) !== null, "ilan senkronu fotoğrafı silmez");
+    windows = 0;
+    assertEqual((await fillHepsiburadaPhotos(photoDeps)).skipped, true, "aynı gün yeniden aranmaz");
+    assertEqual(windows, 0, "mağazaya istek gitmedi");
+    resetListingPhotoLookup();
+    const down = await fillHepsiburadaPhotos({ ...photoDeps, fetchSales: async () => { throw new Error("HTTP 500"); } });
+    assertEqual(down.found, 0, "mağaza okunamazsa hata yutulur");
+    assertEqual((await fillHepsiburadaPhotos(photoDeps)).skipped, false, "başarısız arama sonraki yenilemede tekrarlanır");
+
+    step("10. HTTP uçları");
     const admin = seedAdminUser();
     if (!admin) abort("BOOTSTRAP_ADMINS bulunamadı");
     token = await login(admin.username, admin.password);

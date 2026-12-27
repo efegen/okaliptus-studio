@@ -1,11 +1,12 @@
 // Eşleştirme penceresi: bir ilanın diğer mağazadaki eşini elle seçmek.
 //
+// En üstte hep seçilen ürün durur; eşi onun altında aranır ya da sorulur.
 // Olası tek bir aday varsa "Aynı ürün mü?" sorusuyla, yoksa arama listesiyle açılır.
 // Eşleştirmek mağazalara hiçbir şey yazmaz; stok ve fiyatlar olduğu gibi kalır.
 
 import React from 'react';
 import { Drawer } from 'vaul';
-import { STORES, STORE_IDS, candidatesFor, listingName, matchesQuery, money, otherStore, suggestionFor } from './stockPriceModel';
+import { STORES, candidatesFor, listingName, matchesQuery, money, otherStore, suggestionFor } from './stockPriceModel';
 import { Photo, StkIcon, StoreDot } from './parts';
 
 function getMobilePaletteRoot() {
@@ -14,13 +15,13 @@ function getMobilePaletteRoot() {
 
 const stockText = (n) => (n > 0 ? `Stok ${n}` : 'Tükendi');
 
-function PairCard({ unit, store }) {
+function PairCard({ unit, store, chosen = false }) {
   const l = unit[store];
   return (
     <div className="stk-pair-card">
-      <Photo src={store === 'trendyol' ? unit.imageUrl : null} className="is-pair" iconSize={20} />
+      <Photo src={l.imageUrl} className="is-pair" iconSize={20} />
       <span className="stk-pair-body">
-        <span className="stk-pair-store"><StoreDot store={store} />{STORES[store].name}</span>
+        <span className="stk-pair-store"><StoreDot store={store} />{STORES[store].name}{chosen && ', seçtiğin ürün'}</span>
         <strong>{listingName(l)}</strong>
         <span className="stk-meta">{[l.title ? l.stockCode : 'Adı mağazadan gelmiyor', stockText(l.stock)].filter(Boolean).join(', ')}</span>
       </span>
@@ -41,19 +42,21 @@ function MatchBody({ model, unit, busy, error, onClose, onLink, onSingle }) {
     <>
       <div className="stk-sheet-head">
         <div>
-          <Drawer.Title className="stk-sheet-title">{picked ? 'Aynı ürün mü?' : `${STORES[target].at} hangisi?`}</Drawer.Title>
+          <Drawer.Title className="stk-sheet-title">{picked ? 'Aynı ürün mü?' : 'Eşini seç'}</Drawer.Title>
           <Drawer.Description className="stk-sheet-sub">
-            {picked ? 'Eşleştirmek mağazalarda stoğu ve fiyatı değiştirmez.' : `${unit.name} için eşini seç.`}
+            {picked ? 'Eşleştirmek mağazalarda stoğu ve fiyatı değiştirmez.' : `Bu ürünün ${STORES[target].of} ilanını bul.`}
           </Drawer.Description>
         </div>
         <button type="button" className="stk-iconbtn" onClick={onClose} aria-label="Kapat"><StkIcon.Close /></button>
       </div>
 
+      <div className="stk-pair">
+        <PairCard store={unit.store} unit={unit} chosen />
+        {picked && <PairCard store={target} unit={picked.unit} />}
+      </div>
+
       {picked ? (
         <>
-          <div className="stk-pair">
-            {STORE_IDS.map((s) => <PairCard key={s} store={s} unit={s === unit.store ? unit : picked.unit} />)}
-          </div>
           {picked.why && <p className="stk-why"><StkIcon.Check size={16} />{picked.why}</p>}
           {error && <p className="stk-error" role="alert">{error}</p>}
           <div className="stk-sheet-actions">
@@ -67,7 +70,7 @@ function MatchBody({ model, unit, busy, error, onClose, onLink, onSingle }) {
         <>
           <label className="stk-search">
             <StkIcon.Search size={18} />
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ad, renk, stok kodu" aria-label="Eşini ara" />
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`${STORES[target].at} ara`} aria-label="Eşini ara" />
           </label>
           {error && <p className="stk-error" role="alert">{error}</p>}
           <div className="stk-cands">
