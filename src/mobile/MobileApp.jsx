@@ -38,6 +38,7 @@ import { MobileInquiries } from './inquiries/MobileInquiries';
 import { MobileInquiryDetail } from './inquiries/MobileInquiryDetail';
 import { MobileInquirySuspects } from './inquiries/MobileInquirySuspects';
 import { MobileSiteStats } from './siteStats/MobileSiteStats';
+import { MobileStockPrices } from './stockPrices/MobileStockPrices';
 import { MobileSiteLive } from './siteStats/MobileSiteLive';
 import { SettingsPage } from '../settings';
 import { CatalogPage } from '../catalog';
@@ -113,6 +114,7 @@ export function MobileApp({
   const hideHeader =
     onInquiryPage ||
     onSiteStatsPage ||
+    page === 'stock-prices' ||
     page === 'home' ||
     page === 'calendar' ||
     page === 'students' ||
@@ -487,6 +489,9 @@ export function MobileApp({
     );
   } else if (page === 'inquiry-suspects') {
     body = <MobileInquirySuspects onBack={() => setPage('inquiries')} />;
+  } else if (page === 'stock-prices') {
+    // İki mağazanın ilanları; ürün sayfası aynı ekranın üstünde açılır.
+    body = <MobileStockPrices onBack={() => setPage('menu')} />;
   } else if (page === 'site-stats') {
     body = (
       <MobileSiteStats

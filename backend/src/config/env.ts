@@ -64,12 +64,6 @@ export const env = {
   // Hızlı yeni sipariş kontrolü (yalnız son 2 gün, tek pencere) → yeni sipariş bildirimi
   // bu sürede gider. 0 → kapalı (bildirim ~3 dk'lık tam liste ısıtmasıyla gelir).
   trendyolNewOrderPollMs: Math.max(0, Number.parseInt(process.env.TRENDYOL_NEW_ORDER_POLL_MS ?? "60000", 10) || 0),
-  trendyolOrderWindowDays: Math.min(14, Math.max(1, Number.parseInt(process.env.TRENDYOL_ORDER_WINDOW_DAYS ?? "14", 10) || 14)),
-
-  // İade (claims) penceresi: claimDate'e göre süzülür (orders'tan AYRI, 2 hafta
-  // sınırı YOK — PROD'da doğrulandı). İadeler siparişten haftalar sonra açılabildiği
-  // için orders penceresinden geniştir; her tick yeniden görülür (idempotent).
-  trendyolClaimWindowDays: Math.min(180, Math.max(1, Number.parseInt(process.env.TRENDYOL_CLAIM_WINDOW_DAYS ?? "60", 10) || 60)),
 
   // Hepsiburada Marketplace. Kimlik: Basic base64(merchantId:secretKey) +
   // User-Agent = HB'nin verdiği developer kullanıcı adı. Ortam varsayılanı

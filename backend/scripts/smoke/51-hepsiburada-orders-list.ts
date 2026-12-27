@@ -2,8 +2,7 @@
  * SMOKE 51 — Hepsiburada sipariş görünümü (salt-okuma liste)
  *
  * Ağ YOK: gerçek Hepsiburada'ya çıkmaz. listHepsiburadaOrders'a sahte bir kaynak
- * enjekte edilir; iç ürün eşleşmesi (channel_listings, channel='hepsiburada',
- * anahtar merchantSku) ve "yeni sipariş" görülme kaydı (channel_order_sightings)
+ * enjekte edilir; "yeni sipariş" görülme kaydı (channel_order_sightings)
  * gerçek DB ile test edilir. Saf fonksiyonlar (hbDate, collectPackages,
  * buildHepsiburadaOrders, enrichmentNeeds) ayrıca izole test edilir.
  *
@@ -16,14 +15,12 @@
  *      paketlenmemiş sipariş; sekmeler, tutarlar, barkod, takip linki, foto.
  *   4. enrichmentNeeds: yalnız ince kayıtlar için detay/kargo; teslim = kalıcı.
  *   5. Flag KAPALI → MARKETPLACE_SYNC_DISABLED.
- *   6. Sahte kaynakla liste: merchantSku eşleşmesi + sightings kaydı (hepsiburada).
+ *   6. Sahte kaynakla liste + sightings kaydı (hepsiburada).
  *
  * ÇALIŞTIRMA:
  *   cd backend && npx tsx scripts/smoke/51-hepsiburada-orders-list.ts
  */
 
-import { createProduct } from "../../src/services/products.service.js";
-import { createChannelListing } from "../../src/services/channel-listings.service.js";
 import {
   buildHepsiburadaOrders,
   checkNewHepsiburadaOrders,
@@ -107,7 +104,6 @@ function detail(orderNumber: string, packages: Array<{ packageNumber: string; sk
 }
 
 async function run(): Promise<void> {
-  const productIds: string[] = [];
   const stamp = Date.now().toString();
   const SKU = `SMOKE51_${stamp}`;
   const orderNumbers: string[] = [];
@@ -176,7 +172,6 @@ async function run(): Promise<void> {
           ]),
         ]]),
         cargo: new Map([["P-T1", { packageNumber: "P-T1", cargoCompany: "PTT Kargo", trackingInfoUrl: "https://ptt.example/KP1" }]]),
-        matchMap: new Map([["SKU-NEW", { productId: "1", internalName: "İç Buhurdanlık" }]]),
       },
       { windowStartMs: Date.parse("2026-10-01T00:00:00Z"), windowEndMs: Date.parse("2026-11-17T00:00:00Z") },
     );
@@ -201,8 +196,7 @@ async function run(): Promise<void> {
     assertEqual(pNew.discount, 50, "satıcı indirimi");
     assertEqual(pNew.saleAmount, 600, "satış tutarı = faturalanacak + indirim");
     const lNew = pNew.lines[0];
-    assert(lNew.matched, "merchantSku iç ürüne eşlendi");
-    assertEqual(lNew.internalName, "İç Buhurdanlık", "iç ürün adı");
+    assertEqual(lNew.merchantSku, "SKU-NEW", "stok kodu");
     assertEqual(lNew.imageUrl, "https://productimages.hepsiburada.net/s/1/500/1.jpg", "foto {size}=500");
     assertEqual(lNew.color, "Kırmızı", "renk özelliği");
     assertEqual(lNew.unitPrice, 275, "birim fiyat");
@@ -232,7 +226,7 @@ async function run(): Promise<void> {
         paid: [],
         cancelled: [],
       },
-      { details: new Map([["O-R", detail("O-R", [{ packageNumber: "P-R", sku: "S", status: "ClaimCreated" }])]]), cargo: new Map(), matchMap: new Map() },
+      { details: new Map([["O-R", detail("O-R", [{ packageNumber: "P-R", sku: "S", status: "ClaimCreated" }])]]), cargo: new Map() },
     ).orders[0];
     assertEqual(claimed.tab, "teslim", "iade talebi açık → yine Teslim");
     assertEqual(claimed.returnRequested, true, "iade talebi işaretli");
@@ -270,11 +264,8 @@ async function run(): Promise<void> {
       "Flag kapalıyken liste engellenmeli",
     );
 
-    // ── 6. Sahte kaynak + gerçek DB eşleşmesi + sightings ─────────────────────
-    step("Sahte kaynakla liste: merchantSku eşleşmesi + sightings kaydı...");
-    const product = await createProduct({ name: "SMOKE51 Ürün", price: "349.00", barcode: SKU });
-    productIds.push(product.id);
-    await createChannelListing(product.id, { channel: "hepsiburada", externalId: SKU, actorUserId });
+    // ── 6. Sahte kaynak + sightings ──────────────────────────────────────────
+    step("Sahte kaynakla liste + sightings kaydı...");
     await updateSettings({ marketplaceSyncEnabled: true }, actorUserId);
 
     const orderNo = `SMOKE51-${stamp}`;
@@ -296,8 +287,7 @@ async function run(): Promise<void> {
     assertEqual(list.total, 1, "1 sipariş");
     assertEqual(detailCalls, 1, "detay bir kez çekildi");
     const line = list.orders[0].lines[0];
-    assert(line.matched, "satır channel_listings (hepsiburada) üzerinden eşlendi");
-    assertEqual(line.internalProductId, product.id, "iç ürün");
+    assertEqual(line.merchantSku, SKU, "satır stok kodu");
 
     const seen = await pool.query<{ customer_name: string | null }>(
       `SELECT customer_name FROM channel_order_sightings WHERE channel = 'hepsiburada' AND order_number = $1`,
@@ -339,9 +329,6 @@ async function run(): Promise<void> {
       await pool
         .query(`DELETE FROM channel_order_sightings WHERE channel = 'hepsiburada' AND order_number = ANY($1::text[])`, [orderNumbers])
         .catch(() => undefined);
-    }
-    if (productIds.length > 0) {
-      await pool.query(`DELETE FROM products WHERE id = ANY($1::bigint[])`, [productIds]);
     }
     await closePool();
   }

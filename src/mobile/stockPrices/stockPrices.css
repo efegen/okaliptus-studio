@@ -1,0 +1,283 @@
+/* Stok ve fiyat (mobil). Tasarım kaynağı: "Studio Stok ve fiyat mobil" canvas'ı,
+   Liste 1 ve Ürün 1. Tüm sınıflar stk-*. */
+
+.stk-page, .stk-sheet {
+  --ty: oklch(0.62 0.16 47);
+  --hb: oklch(0.52 0.13 285);
+  --stk-fill: oklch(0.965 0.005 80);
+  --stk-accent-line: oklch(0.78 0.05 145);
+  font-variant-numeric: tabular-nums;
+}
+.stk-page { min-height: calc(100dvh - 72px - env(safe-area-inset-bottom)); background: var(--surface); color: var(--ink); }
+.stk-page button, .stk-sheet button { font-family: inherit; }
+
+/* ── Üst bölüm ── */
+.stk-top { position: sticky; top: 0; z-index: 5; background: var(--surface); }
+.stk-head {
+  display: flex; align-items: center; box-sizing: border-box; min-height: 58px;
+  padding: calc(env(safe-area-inset-top) + 6px) 8px 4px;
+}
+.stk-head.is-search { gap: 4px; padding-left: 16px; }
+.stk-head-text { flex: 1; min-width: 0; }
+.stk-head-text h1 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.stk-head-text p { margin: 1px 0 0; min-height: 17px; font-size: 12.5px; color: var(--ink-3); }
+.stk-iconbtn {
+  flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px;
+  background: transparent; color: var(--ink-2); display: grid; place-items: center; cursor: pointer;
+}
+.stk-iconbtn:active { background: var(--stk-fill); }
+.stk-spin { animation: stk-spin 900ms linear infinite; }
+@keyframes stk-spin { to { transform: rotate(360deg); } }
+.stk-search {
+  flex: 1; height: 46px; box-sizing: border-box; display: flex; align-items: center; gap: 9px;
+  padding: 0 12px; border: 1px solid var(--line-2); border-radius: 12px; color: var(--ink-3); cursor: text;
+}
+.stk-search:focus-within { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.stk-search input {
+  flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent;
+  font: inherit; font-size: 16px; color: var(--ink); -webkit-appearance: none; appearance: none;
+}
+.stk-tabs {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.stk-tabs button {
+  height: 62px; padding: 0 0 0 16px; border: 0; background: transparent; color: var(--ink-3);
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; cursor: pointer;
+}
+.stk-tabs b { font-size: 20px; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; color: var(--ink); }
+.stk-tabs span { display: flex; align-items: center; gap: 5px; font-size: 13px; white-space: nowrap; }
+.stk-tabs .is-on { box-shadow: inset 0 -2px 0 var(--ink); color: var(--ink); font-weight: 600; }
+.stk-filters { display: flex; gap: 7px; overflow-x: auto; padding: 8px 16px; scrollbar-width: none; }
+.stk-filters::-webkit-scrollbar { display: none; }
+.stk-filters button {
+  flex: none; height: 38px; min-height: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-2);
+  background: var(--surface); color: var(--ink); font-size: 13.5px; font-weight: 500; white-space: nowrap; cursor: pointer;
+}
+.stk-filters b { font-weight: 600; }
+.stk-filters .is-on { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.stk-cols, .stk-row { display: grid; grid-template-columns: minmax(0, 1fr) 54px 54px 46px; gap: 9px; align-items: center; padding: 0 16px; }
+.stk-cols {
+  height: 34px; background: var(--stk-fill); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  font-size: 12.5px; font-weight: 500; color: var(--ink-2);
+}
+.stk-cols span:not(:first-child) { display: flex; align-items: center; justify-content: flex-end; gap: 5px; white-space: nowrap; }
+
+.stk-dot { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 2px; }
+.stk-dot.is-ty { background: var(--ty); }
+.stk-dot.is-hb { background: var(--hb); }
+.stk-meta { display: flex; align-items: center; gap: 4px; font-size: 12.5px; line-height: 1.25; color: var(--ink-3); overflow-wrap: anywhere; }
+.stk-meta.is-amber, .stk-warn { color: var(--amber-ink) !important; }
+.stk-meta.is-bad, .stk-bad { color: var(--warn-ink) !important; }
+.stk-num { font-size: 14.5px; }
+
+/* ── Fotoğraf ── */
+.stk-photo { display: block; object-fit: cover; object-position: 50% 62%; background: var(--stk-fill); }
+.stk-photo.is-empty { display: grid; place-items: center; background: var(--bg); color: oklch(0.66 0.01 70); }
+.stk-photo.is-row { width: 44px; height: 54px; border-radius: 7px; }
+.stk-photo.is-child { width: 32px; height: 38px; border-radius: 7px; justify-self: end; }
+.stk-photo.is-cand { width: 40px; height: 48px; border-radius: 7px; }
+.stk-photo.is-pair { width: 52px; height: 62px; border-radius: 8px; }
+.stk-photo.is-var { width: 52px; height: 60px; border-radius: 10px; }
+.stk-photo.is-hero { width: 100%; height: 100%; object-position: 50% 56%; }
+.stk-photo.is-hero.is-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  box-sizing: border-box; padding-bottom: 18px; font-size: 13px; color: var(--ink-3);
+}
+
+/* ── Satırlar ── */
+.stk-list { isolation: isolate; padding-bottom: 28px; }
+.stk-row { position: relative; min-height: 72px; border-bottom: 1px solid var(--line); }
+.stk-row.is-child { min-height: 56px; background: oklch(0.985 0.003 80); }
+.stk-hit { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.stk-hit.is-name { right: 186px; }
+.stk-hit.is-numbers { left: auto; width: 186px; }
+.stk-hit:active { background: oklch(0.2 0.012 60 / 0.04); }
+.stk-row-main { min-width: 0; padding: 8px 0; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 9px; align-items: center; pointer-events: none; }
+.stk-row-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.stk-row-name {
+  font-size: 14px; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.stk-row.is-child .stk-row-name { font-weight: 400; }
+.stk-cell { justify-self: end; font-size: 14px; white-space: nowrap; color: var(--ink-2); pointer-events: none; }
+.stk-cell.is-long { font-size: 12px; }
+.stk-cell.is-dim { font-size: 13px; color: var(--ink-3); }
+.stk-cell.is-tick { display: grid; color: var(--accent); }
+.stk-match { position: relative; z-index: 1; justify-self: end; height: 44px; margin-right: -4px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.stk-match span, .stk-match.is-big {
+  border: 1px dashed var(--stk-accent-line); background: oklch(0.955 0.022 145); color: var(--accent-ink); font-weight: 600;
+}
+.stk-match span { display: block; padding: 6px 9px; border-radius: 9px; font-size: 13px; line-height: 1.2; }
+.stk-match.is-big { height: 48px; margin: 0; padding: 0 22px; border-radius: 12px; font-size: 14.5px; }
+.stk-stock { display: flex; flex-direction: column; align-items: flex-end; pointer-events: none; }
+.stk-stock b { font-size: 16px; font-weight: 600; line-height: 1.2; }
+.stk-stock.is-low b { color: var(--amber-ink); }
+.stk-stock.is-dim b { color: var(--ink-3); }
+.stk-stock.is-pair { gap: 1px; font-size: 14.5px; font-weight: 600; line-height: 1.25; color: var(--amber-ink); }
+.stk-stock.is-pair span:not(.stk-dot) { display: flex; align-items: center; gap: 5px; }
+.stk-chev { flex: none; color: var(--ink-3); transition: transform 140ms ease; }
+.stk-chev.is-open { transform: rotate(180deg); }
+.stk-stock .stk-chev { margin: 1px -3px -5px 0; }
+.stk-section { margin: 0; }
+.stk-section button {
+  width: 100%; height: 48px; padding: 0 16px; border: 0; border-bottom: 1px solid var(--line); background: var(--stk-fill);
+  color: var(--ink); display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.stk-section span { flex: 1; font-weight: 500; color: var(--ink-3); }
+.stk-state { margin: 0; padding: 40px 32px; text-align: center; font-size: 14.5px; line-height: 1.45; color: var(--ink-2); }
+.stk-state p { margin: 0 0 14px; }
+
+.stk-btn {
+  height: 48px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface);
+  color: var(--ink); font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.stk-btn.is-dark { border-color: var(--ink); background: var(--ink); color: var(--surface); }
+.stk-btn:disabled, .stk-textbtn:disabled { opacity: 0.55; cursor: default; }
+.stk-textbtn { flex: none; height: 44px; padding: 0 10px; border: 0; background: transparent; color: var(--ink-2); font-size: 14px; font-weight: 500; cursor: pointer; }
+
+/* ── Ürün sayfası (listenin ve alt çubuğun üstünde tam ekran) ── */
+.stk-product { position: fixed; inset: 0; z-index: 55; background: var(--surface); }
+.stk-product-scroll { height: 100%; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.stk-hero { height: min(390px, 56vh); background: var(--bg); }
+.stk-hero.is-many { height: min(286px, 42vh); }
+.stk-hero.is-empty { height: calc(150px + env(safe-area-inset-top)); }
+.stk-product-body {
+  position: relative; margin-top: -18px; border-radius: 20px 20px 0 0; background: var(--surface);
+  padding: 20px 16px calc(env(safe-area-inset-bottom) + 92px); display: flex; flex-direction: column; gap: 14px;
+}
+.stk-product-title { margin: 0; font-size: 21px; font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.stk-product-sub { margin: 3px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--ink-3); overflow-wrap: anywhere; }
+.stk-backfab {
+  position: absolute; top: calc(env(safe-area-inset-top) + 10px); left: 10px; width: 44px; height: 44px; padding: 0; border: 0;
+  border-radius: 50%; background: oklch(1 0 0 / 0.94); color: var(--ink); box-shadow: 0 1px 6px oklch(0.2 0.02 60 / 0.2);
+  display: grid; place-items: center; cursor: pointer;
+}
+.stk-strip { position: relative; flex: none; display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px; padding: 2px 13px; scrollbar-width: none; }
+.stk-strip::-webkit-scrollbar { display: none; }
+.stk-var {
+  flex: none; width: 68px; padding: 0; border: 0; background: transparent; color: inherit;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer;
+}
+.stk-var-photo { position: relative; display: block; margin-bottom: 3px; padding: 3px; border-radius: 13px; }
+.stk-var.is-on .stk-var-photo { box-shadow: inset 0 0 0 2px var(--ink); }
+.stk-var.is-off .stk-photo { opacity: 0.5; }
+.stk-var-name { max-width: 100%; font-size: 12.5px; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+.stk-var.is-on .stk-var-name { font-weight: 600; }
+.stk-var-count { font-size: 12px; color: var(--ink-3); }
+.stk-var-count.is-edited { font-weight: 600; color: var(--ink); }
+.stk-var-mark { position: absolute; top: -1px; right: -1px; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background: var(--ink); border: 2px solid var(--surface); }
+.stk-var-badge { font-size: 11.5px; font-weight: 500; color: var(--amber-ink); }
+
+.stk-box { flex: none; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.stk-box-row { min-height: 68px; box-sizing: border-box; padding: 9px 12px 9px 14px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.stk-box-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.stk-box-row + .stk-box-row { border-top: 1px solid var(--line); }
+.stk-box-label { min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; line-height: 1.35; color: var(--ink-3); }
+.stk-box-label strong { display: flex; align-items: center; gap: 7px; font-size: 14.5px; font-weight: 600; color: var(--ink); }
+.stk-box-label a {
+  align-self: flex-start; min-height: 44px; margin: -13px 0 -14px; display: flex; align-items: center; gap: 4px;
+  color: var(--ink-2); text-decoration: none;
+}
+.stk-box-stock { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+.stk-box-price { font-size: 18px; font-weight: 600; white-space: nowrap; }
+.stk-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.stk-two-cell { min-height: 54px; box-sizing: border-box; padding: 6px 12px; border-radius: 12px; background: var(--stk-fill); display: flex; align-items: center; gap: 9px; font-size: 12.5px; line-height: 1.3; color: var(--ink-2); }
+.stk-two-cell b { font-size: 19px; font-weight: 600; color: var(--ink); }
+button.stk-two-cell { border: 1px solid var(--line-2); background: var(--surface); text-align: left; cursor: pointer; }
+button.stk-two-cell[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+
+/* Düzenleme */
+.stk-stepper { flex: none; width: 166px; display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; }
+.stk-stepper button { height: 48px; padding: 0; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); display: grid; place-items: center; cursor: pointer; touch-action: manipulation; }
+.stk-stepper button:disabled { opacity: 0.4; }
+.stk-page .stk-stepper input {
+  width: 100%; box-sizing: border-box; height: 48px; padding: 0; border: 0; outline: 0; background: transparent; text-align: center;
+  font-family: inherit; font-size: 22px !important; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.stk-stepper input:focus { box-shadow: inset 0 -2px 0 var(--ink); }
+.stk-price {
+  flex: none; width: 150px; height: 48px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 14px;
+  border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink-3); font-size: 16px; cursor: text;
+}
+.stk-price:focus-within { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.stk-price.is-bad { border-color: var(--warn-ink); }
+.stk-page .stk-price input {
+  flex: 1; min-width: 0; width: 100%; padding: 0; border: 0; outline: 0; background: transparent; text-align: right;
+  font-family: inherit; font-size: 17px !important; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.stk-all { min-height: 50px; padding: 0 14px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
+.stk-all input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--ink); }
+
+/* Mağaza başına durum */
+.stk-status { display: flex; flex-direction: column; gap: 6px; padding-bottom: 3px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.stk-status p { margin: 0; display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.stk-status .is-ok { color: var(--accent-ink); }
+.stk-status .is-bad p { color: var(--warn-ink); display: block; }
+.stk-status .is-late p { color: var(--amber-ink); display: block; }
+.stk-status div > span { display: flex; gap: 18px; }
+.stk-status button { min-height: 40px; padding: 0; border: 0; background: transparent; color: var(--ink); font-size: 13.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.stk-status button:disabled { opacity: 0.5; }
+.stk-dotspin { flex: none; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--ink-2); animation: stk-spin 900ms linear infinite; }
+
+/* Kaydet çubuğu */
+.stk-savebar {
+  position: absolute; left: 0; right: 0; bottom: var(--mobile-kb-h, 0px); padding: 12px 16px calc(env(safe-area-inset-bottom) + 12px);
+  background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px oklch(0.2 0.02 60 / 0.07);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.stk-savebar h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.stk-savebar p { margin: 0 0 2px; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+.stk-savebar p.stk-error { color: var(--warn-ink); }
+.stk-savebar-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 8px; }
+.stk-savebar [role="alertdialog"] .stk-savebar-row { margin-top: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stk-savebar .stk-btn { padding: 0 8px; }
+.stk-product.has-bar .stk-product-body { padding-bottom: calc(env(safe-area-inset-bottom) + var(--mobile-kb-h, 0px) + 230px); }
+.stk-product.has-bar ~ .stk-toast { bottom: calc(env(safe-area-inset-bottom) + 90px); }
+
+/* ── Eşleştirme penceresi (dış kabuk mobile-lsheet-*) ── */
+.stk-sheet { gap: 14px; background: var(--surface); bottom: var(--mobile-kb-h, 0px); max-height: min(85dvh, calc(100dvh - var(--mobile-kb-h, 0px) - 12px)); }
+.stk-sheet .mobile-lsheet-handle { margin-bottom: 0; }
+.stk-sheet-head { flex: none; display: flex; align-items: flex-start; gap: 8px; }
+.stk-sheet-head > div { flex: 1; min-width: 0; }
+.stk-sheet-head .stk-iconbtn { margin: -8px -10px 0 0; }
+.stk-sheet-title { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -0.015em; }
+.stk-sheet-sub { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
+.stk-sheet .stk-search { flex: none; }
+.stk-pair { flex: none; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.stk-pair-card { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 14px 11px 11px; }
+.stk-pair-card + .stk-pair-card { border-top: 1px solid var(--line); }
+.stk-pair-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.stk-pair-body strong { font-size: 14.5px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.stk-pair-store { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+.stk-pair-price { font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+.stk-why { flex: none; margin: 0; display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--accent-ink); }
+.stk-error { flex: none; margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--warn-ink); }
+.stk-sheet-actions { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 8px; }
+.stk-sheet-actions .stk-btn { padding: 0; }
+.stk-cands { flex: 1 1 378px; min-height: 0; margin-top: -6px; overflow-y: auto; overscroll-behavior: contain; }
+.stk-cand {
+  width: 100%; min-height: 62px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: inherit;
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; text-align: left; cursor: pointer;
+}
+.stk-cand-body { min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 14.5px; font-weight: 500; line-height: 1.3; }
+.stk-cand-body .stk-meta { font-weight: 400; }
+.stk-cands-empty { margin: 0; padding: 24px 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+.stk-sheet > .stk-textbtn { margin: -4px 0 -10px; }
+
+/* ── Alt bilgi ── */
+.stk-toast {
+  position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 76px); z-index: 58; min-height: 52px; box-sizing: border-box;
+  padding: 4px 6px 4px 16px; border-radius: 13px; background: var(--ink); color: var(--surface);
+  box-shadow: 0 8px 24px oklch(0.2 0.02 60 / 0.22); display: flex; align-items: center; gap: 10px;
+}
+.stk-toast.is-low { bottom: calc(env(safe-area-inset-bottom) + 24px); }
+.stk-toast span { flex: 1; font-size: 14px; line-height: 1.35; }
+.stk-toast button {
+  flex: none; height: 44px; padding: 0 12px; border: 0; background: transparent; color: inherit;
+  font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stk-spin, .stk-dotspin { animation: none; }
+  .stk-chev { transition: none; }
+}

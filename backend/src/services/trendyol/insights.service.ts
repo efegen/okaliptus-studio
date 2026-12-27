@@ -141,7 +141,7 @@ export function lineShares(o: DisplayOrder, amount: number): LineShare[] {
   return o.lines.map((l, i) => ({
     key: l.barcode ?? l.productName ?? `satir-${i}`,
     barcode: l.barcode,
-    name: l.internalName ?? l.channelTitle ?? l.productName ?? l.barcode ?? "Ürün",
+    name: l.channelTitle ?? l.productName ?? l.barcode ?? "Ürün",
     imageUrl: l.imageUrl,
     quantity: l.quantity,
     amount: total > 0 ? (amount * gross[i]) / total : amount / Math.max(1, o.lines.length),

@@ -88,7 +88,6 @@ const I = {
   copy: (s = 12) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>),
   truck: (s = 12) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M1 4h13v11H1z" /><path d="M14 8h4l3 3v4h-7z" /><circle cx="5.5" cy="17.5" r="1.8" /><circle cx="17.5" cy="17.5" r="1.8" /></svg>),
   clock: (s = 13) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>),
-  link: (s = 13) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></svg>),
   check: (s = 14) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>),
   warn: (s = 14) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M10.3 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.7 3.86a2 2 0 0 0-3.42 0z" /><path d="M12 9v4M12 17h.01" /></svg>),
   imagePh: (s = 20) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="m21 15-5-5L5 21" /></svg>),
@@ -408,7 +407,7 @@ function Field({ children, icon, iconTitle }) {
 }
 
 // Bir siparişin ürün (Bilgiler) hücresi.
-function ItemInfoCell({ item, onMatch }) {
+function ItemInfoCell({ item }) {
   return (
     <td className="oo-cell-info">
       <div className="oo-prod">
@@ -422,13 +421,6 @@ function ItemInfoCell({ item, onMatch }) {
             {item.color && <div className="oo-attr">Renk: <b>{item.color}</b></div>}
             {item.barcode && <div className="oo-attr">Barkod: <span className="oo-mono">{item.barcode}</span></div>}
             {item.size && <div className="oo-attr">Beden: <b>{item.size}</b></div>}
-            {item.matched ? (
-              item.internalName && <div className="oo-attr oo-attr-match">İç ürün: <b>{item.internalName}</b></div>
-            ) : (
-              <button type="button" className="oo-matchbtn" onClick={() => onMatch && onMatch()} title="İç ürünle eşleştir">
-                {I.link(11)} Eşleştir
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -563,7 +555,7 @@ function CargoChangeChip({ order, checking, onRecheck }) {
 }
 
 // Tek sipariş = bir <tbody>; paylaşılan hücreler rowspan'lı, her kalem ayrı satır.
-function OrderGroup({ order, checked, onToggle, onMatch, onBarcode, onChangeCargo, cargoChecking, onRecheckCargo }) {
+function OrderGroup({ order, checked, onToggle, onBarcode, onChangeCargo, cargoChecking, onRecheckCargo }) {
   const items = order.lines.length ? order.lines : [{ lineId: '_', quantity: 1, productName: '—' }];
   const rows = items.length;
   const [first, ...rest] = items;
@@ -607,7 +599,7 @@ function OrderGroup({ order, checked, onToggle, onMatch, onBarcode, onChangeCarg
             <div className="oo-buyer-sub">{order.city}</div>
           )}
         </td>
-        <ItemInfoCell item={first} onMatch={onMatch} />
+        <ItemInfoCell item={first} />
         <td className="oo-cell-price"><span className="oo-unit-price">{fmtTL(first.unitPrice) || '—'}</span></td>
         <td className="oo-col-cargo" rowSpan={rows}>
           {order.cargoProvider ? (
@@ -655,7 +647,7 @@ function OrderGroup({ order, checked, onToggle, onMatch, onBarcode, onChangeCarg
       </tr>
       {rest.map((item, i) => (
         <tr key={item.lineId || i}>
-          <ItemInfoCell item={item} onMatch={onMatch} />
+          <ItemInfoCell item={item} />
           <td className="oo-cell-price"><span className="oo-unit-price">{fmtTL(item.unitPrice) || '—'}</span></td>
         </tr>
       ))}
@@ -670,11 +662,11 @@ function orderMatchesFilters(o, f) {
   if (!has(o.packageId, f.paket)) return false;
   if (!has(o.cargoTrackingNumber, f.kargoKodu)) return false;
   if (f.barkod && !o.lines.some(l => has(l.barcode, f.barkod))) return false;
-  if (f.urun && !o.lines.some(l => has(l.productName, f.urun) || has(l.merchantSku, f.urun) || has(l.internalName, f.urun))) return false;
+  if (f.urun && !o.lines.some(l => has(l.productName, f.urun) || has(l.merchantSku, f.urun))) return false;
   return true;
 }
 
-export function OrdersPage({ onNavigate }) {
+export function OrdersPage() {
   const [tab, setTab] = React.useState('yeni');
   const [channel, setChannel] = React.useState('all');
   const [selected, setSelected] = React.useState(() => new Set());
@@ -777,7 +769,6 @@ export function OrdersPage({ onNavigate }) {
   const set = (key) => (e) => setFilters(f => ({ ...f, [key]: e.target.value }));
   function applyFilters() { setApplied(filters); }
   function clearFilters() { setFilters(EMPTY_FILTERS); setApplied(EMPTY_FILTERS); }
-  function goMatch() { if (onNavigate) onNavigate('mapping'); }
 
   const tabCount = (key) => key === 'tum' ? (tabCounts.tum ?? 0) : (tabCounts[key] ?? 0);
   const lastUpdated = fmtDateTime(ordersQuery.dataUpdatedAt);
@@ -921,7 +912,7 @@ export function OrdersPage({ onNavigate }) {
                 </tr>
               </thead>
               {pageOrders.map(o => (
-                <OrderGroup key={o.id} order={o} checked={selected.has(o.id)} onToggle={() => toggleRow(o.id)} onMatch={goMatch}
+                <OrderGroup key={o.id} order={o} checked={selected.has(o.id)} onToggle={() => toggleRow(o.id)}
                   onBarcode={setBarcodeOrder} onChangeCargo={setCargoOrder}
                   cargoChecking={cargoCheckingId === o.packageId} onRecheckCargo={recheckCargo} />
               ))}

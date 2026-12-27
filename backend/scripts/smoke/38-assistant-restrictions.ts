@@ -6,7 +6,7 @@
  *
  * Bootstrap admin (BOOTSTRAP_ADMINS) owner'a terfi edilir; admin + assistant
  * test kullanıcıları yaratılır. Rol-bazlı erişim matrisi:
- *   A. Pazaryeri (/channels /trendyol /mapping) + /movements + /audit-logs →
+ *   A. Pazaryeri (/channels /trendyol /marketplace-products) + /movements + /audit-logs →
  *      assistant 403; güvenli DB uçlarında (movements/audit) admin erişebilir.
  *   B. /kpi/finance-flow → assistant 403, admin 200.
  *   C. /kpi/weekly → assistant 200 ama finansal alanlar (revenue/cashInflow/
@@ -126,7 +126,7 @@ async function run(): Promise<void> {
 
     // ── A. Pazaryeri + stüdyo hareketleri + denetim: assistant 403 ─────────────
     section("A — Pazaryeri/hareketler/denetim: assistant 403");
-    for (const path of ["/channels", "/trendyol", "/mapping", "/movements", "/audit-logs"]) {
+    for (const path of ["/channels", "/trendyol", "/marketplace-products", "/movements", "/audit-logs"]) {
       const a = await req("GET", path, { token: tokenAssistant });
       assertEqual(a.status, 403, `A: assistant GET ${path} → 403`);
       assertEqual(a.json?.error?.code, "FORBIDDEN", `A: ${path} error.code = FORBIDDEN`);

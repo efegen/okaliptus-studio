@@ -11,10 +11,9 @@ export type StudioSettings = {
   lessonColorSaturation: number;
   stockTrackingEnabled: boolean;
   marketplaceSyncEnabled: boolean;
-  marketplaceOrdersEnabled: boolean;
-  marketplaceStockPushEnabled: boolean;
-  marketplaceStockPushDryRun: boolean;
   marketplaceFulfillmentEnabled: boolean;
+  /** Stok ve fiyat ekranı mağazalara yazabilir mi (0299). */
+  marketplaceEditEnabled: boolean;
 };
 
 function rowToSettings(row: Record<string, unknown>): StudioSettings {
@@ -27,10 +26,8 @@ function rowToSettings(row: Record<string, unknown>): StudioSettings {
     lessonColorSaturation: Number(row.lesson_color_saturation ?? 1),
     stockTrackingEnabled: row.stock_tracking_enabled === true,
     marketplaceSyncEnabled: row.marketplace_sync_enabled === true,
-    marketplaceOrdersEnabled: row.marketplace_orders_enabled === true,
-    marketplaceStockPushEnabled: row.marketplace_stock_push_enabled === true,
-    marketplaceStockPushDryRun: row.marketplace_stock_push_dry_run === true,
     marketplaceFulfillmentEnabled: row.marketplace_fulfillment_enabled === true,
+    marketplaceEditEnabled: row.marketplace_edit_enabled === true,
   };
 }
 
@@ -43,10 +40,8 @@ export async function getSettings(): Promise<StudioSettings> {
       lesson_color_saturation,
       stock_tracking_enabled,
       marketplace_sync_enabled,
-      marketplace_orders_enabled,
-      marketplace_stock_push_enabled,
-      marketplace_stock_push_dry_run,
-      marketplace_fulfillment_enabled
+      marketplace_fulfillment_enabled,
+      marketplace_edit_enabled
     FROM studio_settings WHERE id = 1
   `);
 
@@ -64,10 +59,8 @@ type SettingsPatch = {
   lessonColorSaturation?: number;
   stockTrackingEnabled?: boolean;
   marketplaceSyncEnabled?: boolean;
-  marketplaceOrdersEnabled?: boolean;
-  marketplaceStockPushEnabled?: boolean;
-  marketplaceStockPushDryRun?: boolean;
   marketplaceFulfillmentEnabled?: boolean;
+  marketplaceEditEnabled?: boolean;
 };
 
 export async function updateSettings(patch: SettingsPatch, actorUserId?: number | string | null): Promise<StudioSettings> {
@@ -144,21 +137,13 @@ export async function updateSettings(patch: SettingsPatch, actorUserId?: number 
     sets.push(`marketplace_sync_enabled = $${i++}`);
     values.push(patch.marketplaceSyncEnabled);
   }
-  if (patch.marketplaceOrdersEnabled !== undefined) {
-    sets.push(`marketplace_orders_enabled = $${i++}`);
-    values.push(patch.marketplaceOrdersEnabled);
-  }
-  if (patch.marketplaceStockPushEnabled !== undefined) {
-    sets.push(`marketplace_stock_push_enabled = $${i++}`);
-    values.push(patch.marketplaceStockPushEnabled);
-  }
-  if (patch.marketplaceStockPushDryRun !== undefined) {
-    sets.push(`marketplace_stock_push_dry_run = $${i++}`);
-    values.push(patch.marketplaceStockPushDryRun);
-  }
   if (patch.marketplaceFulfillmentEnabled !== undefined) {
     sets.push(`marketplace_fulfillment_enabled = $${i++}`);
     values.push(patch.marketplaceFulfillmentEnabled);
+  }
+  if (patch.marketplaceEditEnabled !== undefined) {
+    sets.push(`marketplace_edit_enabled = $${i++}`);
+    values.push(patch.marketplaceEditEnabled);
   }
 
   if (sets.length === 0) {

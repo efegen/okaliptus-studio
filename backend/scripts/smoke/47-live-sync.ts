@@ -199,13 +199,13 @@ async function run(): Promise<void> {
     assertEqual(changes(owner).length, before + 1, "C: arada başka sinyal yok (400 ve ping sessiz)");
 
     section("D — rol süzgeci");
-    publishWrite("PUT", "/channels/999");
+    publishWrite("POST", "/marketplace-products/links");
     publishWrite("POST", "/events/999/day/entries");
     publishWrite("POST", "/lessons");
     await owner.waitFor((e) => e.event === "change" && e.data.path === "/lessons" && e.data.seq > (marker?.data.seq ?? 0));
     await asstStream.waitFor((e) => e.event === "change" && e.data.path === "/lessons" && e.data.seq > (marker?.data.seq ?? 0));
-    assert(changes(owner).some((e) => e.data.path === "/channels/999"), "D: owner pazaryeri sinyalini alır");
-    assert(!changes(asstStream).some((e) => e.data.path === "/channels/999"), "D: asistan pazaryeri sinyalini almaz");
+    assert(changes(owner).some((e) => e.data.path === "/marketplace-products/links"), "D: owner pazaryeri sinyalini alır");
+    assert(!changes(asstStream).some((e) => e.data.path === "/marketplace-products/links"), "D: asistan pazaryeri sinyalini almaz");
     assert(!changes(asstStream).some((e) => e.data.path === "/events/999/day/entries"), "D: asistan etkinlik günü sinyalini almaz");
     publishWrite("POST", "/notes");
     publishWrite("POST", "/trendyol/orders/sync");
@@ -219,7 +219,7 @@ async function run(): Promise<void> {
     asstStream.close();
     assert(await asstStream.waitEnded(), "E: asistan akışı kapandı");
     publishWrite("PATCH", "/settings");
-    publishWrite("PUT", "/channels/998");
+    publishWrite("DELETE", "/marketplace-products/links/998");
     publishWrite("DELETE", "/payments/77");
     const resumed = await openSse(tokenAsst, { lastEventId: asstLastId });
     streams.push(resumed);

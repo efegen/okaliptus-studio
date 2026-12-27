@@ -21,7 +21,7 @@ const CAPABILITIES = {
   // açmak = ilgili satıra 'assistant' eklemek (router değişmez).
   'finance.read': ['owner', 'admin', 'instructor'], // finansal KPI / ciro / akış
   'movements.read': ['owner', 'admin', 'instructor'], // stüdyo geneli hareket akışı
-  'marketplace.manage': ['owner', 'admin', 'instructor'], // pazaryeri (channels/trendyol/mapping)
+  'marketplace.manage': ['owner', 'admin', 'instructor'], // pazaryeri (siparişler, stok ve fiyat, site mağazası)
   'settings.manage': ['owner', 'admin', 'instructor'], // ayarlar + katalog (eğitmen/ders türü) yazma
   'students.delete': ['owner', 'admin', 'instructor'], // öğrenci kalıcı silme
   'audit.read': ['owner', 'admin', 'instructor'], // etkinlik/denetim kayıtları

@@ -35,7 +35,7 @@ export const PAGE_CAPABILITY = {
   finance: 'finance.read',
   orders: 'marketplace.manage',
   'order-detail': 'marketplace.manage',
-  mapping: 'marketplace.manage',
+  'stock-prices': 'marketplace.manage', // mobil Stok ve fiyat (iki mağazanın ilanları)
   site: 'marketplace.manage', // web sitesi mağazası ayarları
   inquiries: 'inquiries.manage', // mobil Talepler (web sitesi formları)
   'inquiry-detail': 'inquiries.manage',

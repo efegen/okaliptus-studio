@@ -1,11 +1,6 @@
-// v1.6 — Trendyol sipariş önizleme (read-only + eşleştirme).
+// Trendyol siparişlerinin GÖRÜNÜMÜ (Siparişler ekranı) — SALT-OKUMA.
 //
-// Kapsam: Trendyol'dan GET ile siparişleri çek, her sipariş satırını
-// channel_listings (channel='trendyol', external_id = barkod) üzerinden iç ürüne
-// EŞLEŞTİR ve ÖNİZLEME döndür. DB'ye sipariş YAZILMAZ; satış/stok'a DOKUNULMAZ.
-//
-// marketplace_sync_enabled (migration 0242) arkasında: flag kapalıyken önizleme
-// ucu MarketplaceSyncDisabledError döner.
+// marketplace_sync_enabled (migration 0242) kapalıyken MarketplaceSyncDisabledError döner.
 
 import { pool } from "../../db/connection.js";
 import { AppError } from "../errors.js";
@@ -26,158 +21,22 @@ import {
 } from "./cargo-change-tracker.js";
 
 export class MarketplaceSyncDisabledError extends AppError {
-  constructor(message = "Pazaryeri senkronu kapalı. Ayarlardan 'Kanal eşleştirme'yi açın.") {
+  constructor(message = "Pazaryeri kapalı. Ayarlar → Pazaryeri'nden 'Pazaryeri entegrasyonu'nu açın.") {
     super("MARKETPLACE_SYNC_DISABLED", message, 409);
   }
-}
-
-export type PreviewLine = {
-  barcode: string | null;
-  quantity: number;
-  channelProductName: string | null; // Trendyol'dan gelen ad
-  matched: boolean;
-  productId: string | null;          // eşleşen iç ürün
-  internalName: string | null;       // iç ürün adı (channel_listings → products)
-};
-
-export type PreviewOrder = {
-  orderNumber: string | null;
-  status: string | null;
-  orderDate: number | null;
-  customerName: string | null;
-  lines: PreviewLine[];
-};
-
-export type OrderPreview = {
-  summary: {
-    totalOrders: number;
-    totalLines: number;
-    matchedLines: number;
-    unmatchedLines: number;
-    unmatchedBarcodes: string[];
-  };
-  orders: PreviewOrder[];
-};
-
-// barcode → { productId, internalName } eşleme tablosu.
-export type MatchMap = Map<string, { productId: string; internalName: string }>;
-
-// Saf eşleştirme: Trendyol siparişleri + eşleme tablosu → önizleme. Ağ/DB yok,
-// bu yüzden offline test edilebilir.
-export function buildOrderPreview(orders: TrendyolOrder[], matchMap: MatchMap): OrderPreview {
-  let totalLines = 0;
-  let matchedLines = 0;
-  const unmatchedBarcodes = new Set<string>();
-
-  const previewOrders: PreviewOrder[] = orders.map(order => {
-    const lines = (order.lines ?? []).map((line): PreviewLine => {
-      const barcode = line.barcode ? String(line.barcode) : null;
-      const quantity = Number.isFinite(line.quantity) ? Number(line.quantity) : 1;
-      totalLines += 1;
-
-      const hit = barcode ? matchMap.get(barcode) : undefined;
-      if (hit) {
-        matchedLines += 1;
-      } else if (barcode) {
-        unmatchedBarcodes.add(barcode);
-      }
-
-      return {
-        barcode,
-        quantity,
-        channelProductName: line.productName ?? null,
-        matched: Boolean(hit),
-        productId: hit?.productId ?? null,
-        internalName: hit?.internalName ?? null,
-      };
-    });
-
-    const customerName =
-      [order.customerFirstName, order.customerLastName].filter(Boolean).join(" ").trim() || null;
-
-    return {
-      orderNumber: order.orderNumber ?? null,
-      status: order.status ?? null,
-      orderDate: typeof order.orderDate === "number" ? order.orderDate : null,
-      customerName,
-      lines,
-    };
-  });
-
-  return {
-    summary: {
-      totalOrders: previewOrders.length,
-      totalLines,
-      matchedLines,
-      unmatchedLines: totalLines - matchedLines,
-      unmatchedBarcodes: [...unmatchedBarcodes],
-    },
-    orders: previewOrders,
-  };
-}
-
-// Verilen barkodlar için channel_listings (trendyol) → products eşleme tablosu.
-async function loadMatchMap(barcodes: string[]): Promise<MatchMap> {
-  const map: MatchMap = new Map();
-  if (barcodes.length === 0) return map;
-
-  const result = await pool.query<{ external_id: string; product_id: string; name: string }>(
-    `SELECT cl.external_id, cl.product_id, p.name
-       FROM channel_listings cl
-       JOIN products p ON p.id = cl.product_id
-      WHERE cl.channel = 'trendyol'
-        AND cl.external_id = ANY($1::text[])`,
-    [barcodes],
-  );
-  for (const row of result.rows) {
-    map.set(row.external_id, { productId: row.product_id, internalName: row.name });
-  }
-  return map;
-}
-
-export type PreviewDeps = {
-  // Test/izolasyon için enjekte edilebilir. Varsayılan: gerçek Trendyol client.
-  fetchOrders?: (params: GetOrdersParams) => Promise<TrendyolOrdersResponse>;
-};
-
-// Önizleme akışı: flag kontrol → siparişleri çek → barkodları topla → eşleme
-// tablosunu yükle → saf eşleştir. Hiçbir kayıt yazmaz.
-export async function previewTrendyolOrders(
-  params: GetOrdersParams = {},
-  deps: PreviewDeps = {},
-): Promise<OrderPreview> {
-  const settings = await getSettings();
-  if (!settings.marketplaceSyncEnabled) {
-    throw new MarketplaceSyncDisabledError();
-  }
-
-  const fetchOrders = deps.fetchOrders ?? defaultGetOrders;
-  const response = await fetchOrders(params);
-  const orders = response.content ?? [];
-
-  const barcodes = [
-    ...new Set(
-      orders
-        .flatMap(o => o.lines ?? [])
-        .map(l => (l.barcode ? String(l.barcode) : ""))
-        .filter(Boolean),
-    ),
-  ];
-
-  const matchMap = await loadMatchMap(barcodes);
-  return buildOrderPreview(orders, matchMap);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
 // Sipariş GÖRÜNÜMÜ (read-only liste) — Pazaryeri Siparişleri ekranını besler.
 //
-// previewTrendyolOrders'ın zenginleştirilmiş hâli: TY siparişlerini çekip her satırı
-// (a) iç ürüne eşler (channel_listings) ve (b) TY ürün fotoğrafı/başlığıyla
-// zenginleştirir (channel_products snapshot). Hiçbir yazma yok; STOK akışına (order-sync
-// defteri/poller) DOKUNMAZ — o ayrı `marketplaceOrdersEnabled` flag'inde kalır. Bu uç
-// `marketplaceSyncEnabled` (şemsiye/eşleştirme flag'i) ile açılır → siparişleri göstermek
-// stoğu değiştirmez (kullanıcının "stok ilk etapta kapalı" kararı).
+// TY siparişlerini çekip her satırı TY ürün fotoğrafı/başlığıyla zenginleştirir
+// (channel_products snapshot). Hiçbir yazma yok, stoğa dokunmaz.
 // ════════════════════════════════════════════════════════════════════════════
+
+export type OrderSourceDeps = {
+  // Test/izolasyon için enjekte edilebilir. Varsayılan: gerçek Trendyol client.
+  fetchOrders?: (params: GetOrdersParams) => Promise<TrendyolOrdersResponse>;
+};
 
 export type OrderTab = "yeni" | "isleme" | "tasima" | "teslim" | "yeniden" | "aski" | "diger";
 
@@ -215,9 +74,6 @@ export type DisplayLine = {
   unitPrice: number | null;
   commissionRate: number | null; // TY satır komisyon oranı (%), finans özeti tahmini için
   vatRate: number | null;        // TY satır KDV oranı (%)
-  matched: boolean;
-  internalProductId: string | null;
-  internalName: string | null;
   imageUrl: string | null;     // channel_products.image_url (TY fotoğrafı)
   channelTitle: string | null; // channel_products.title
   productUrl: string | null;   // channel_products.product_url (TY ürün sayfası)
@@ -261,8 +117,7 @@ export type OrdersListResult = {
   total: number;
 };
 
-// barcode → eşleşen iç ürün / kanal snapshot'ı.
-export type DisplayMatchMap = Map<string, { productId: string; internalName: string }>;
+// barcode → kanal snapshot'ı.
 export type ChannelInfoMap = Map<string, { imageUrl: string | null; title: string | null; productUrl: string | null }>;
 
 // 'tum' + her sekmenin paket sayısı.
@@ -277,10 +132,9 @@ export function countTabs(orders: DisplayOrder[]): Record<string, number> {
   return tabCounts;
 }
 
-// Saf çekirdek: TY siparişleri + eşleme + kanal-snapshot → görünüm. DB/ağ yok.
+// Saf çekirdek: TY siparişleri + kanal-snapshot → görünüm. DB/ağ yok.
 export function buildOrdersList(
   orders: TrendyolOrder[],
-  matchMap: DisplayMatchMap,
   channelMap: ChannelInfoMap,
 ): OrdersListResult {
   const out: DisplayOrder[] = [];
@@ -302,7 +156,6 @@ export function buildOrdersList(
 
     const lines = (o.lines ?? []).map((l, idx): DisplayLine => {
       const barcode = l.barcode ? String(l.barcode) : null;
-      const m = barcode ? matchMap.get(barcode) : undefined;
       const ch = barcode ? channelMap.get(barcode) : undefined;
       const rawId = l.id;
       const lineId =
@@ -320,9 +173,6 @@ export function buildOrdersList(
         unitPrice: typeof l.price === "number" ? l.price : typeof l.lineUnitPrice === "number" ? l.lineUnitPrice : null,
         commissionRate: typeof l.commission === "number" && Number.isFinite(l.commission) ? l.commission : null,
         vatRate: typeof l.vatRate === "number" && Number.isFinite(l.vatRate) ? l.vatRate : null,
-        matched: !!m,
-        internalProductId: m?.productId ?? null,
-        internalName: m?.internalName ?? null,
         imageUrl: ch?.imageUrl ?? null,
         channelTitle: ch?.title ?? null,
         productUrl: ch?.productUrl ?? null,
@@ -359,30 +209,17 @@ export function buildOrdersList(
   return { orders: out, tabCounts: countTabs(out), total: out.length };
 }
 
-// barcode'lar için channel_listings (eşleşme) + channel_products (foto/başlık).
-async function loadMatchAndChannel(
-  barcodes: string[],
-): Promise<{ matchMap: DisplayMatchMap; channelMap: ChannelInfoMap }> {
-  const matchMap: DisplayMatchMap = new Map();
-  const channelMap: ChannelInfoMap = new Map();
-  if (barcodes.length === 0) return { matchMap, channelMap };
-
-  const [matchRes, chRes] = await Promise.all([
-    pool.query<{ external_id: string; product_id: string; name: string }>(
-      `SELECT cl.external_id, cl.product_id, p.name
-         FROM channel_listings cl JOIN products p ON p.id = cl.product_id
-        WHERE cl.channel = 'trendyol' AND cl.external_id = ANY($1::text[])`,
-      [barcodes],
-    ),
-    pool.query<{ external_id: string; image_url: string | null; title: string | null; product_url: string | null }>(
-      `SELECT external_id, image_url, title, product_url FROM channel_products
-        WHERE channel = 'trendyol' AND external_id = ANY($1::text[])`,
-      [barcodes],
-    ),
-  ]);
-  for (const r of matchRes.rows) matchMap.set(r.external_id, { productId: r.product_id, internalName: r.name });
-  for (const r of chRes.rows) channelMap.set(r.external_id, { imageUrl: r.image_url, title: r.title, productUrl: r.product_url });
-  return { matchMap, channelMap };
+// barcode'lar için channel_products (foto/başlık).
+async function loadChannelInfo(barcodes: string[]): Promise<ChannelInfoMap> {
+  const map: ChannelInfoMap = new Map();
+  if (barcodes.length === 0) return map;
+  const res = await pool.query<{ external_id: string; image_url: string | null; title: string | null; product_url: string | null }>(
+    `SELECT external_id, image_url, title, product_url FROM channel_products
+      WHERE channel = 'trendyol' AND external_id = ANY($1::text[])`,
+    [barcodes],
+  );
+  for (const r of res.rows) map.set(r.external_id, { imageUrl: r.image_url, title: r.title, productUrl: r.product_url });
+  return map;
 }
 
 export type OrdersListParams = {
@@ -487,8 +324,7 @@ function storeSnapshot(key: string, result: OrdersListResult, startedAt: number)
 }
 
 // "Yeni sipariş" bildirimini (notification-scheduler.ts checkNewChannelOrders)
-// besler — stok senkronundan (channel_order_lines, marketplace_orders_enabled)
-// BAĞIMSIZ: bu ekran zaten salt-okunur canlı sipariş verisini çekmiş durumda,
+// besler: bu ekran zaten salt-okunur canlı sipariş verisini çekmiş durumda,
 // onu ayrıca "gördük" diye damgalıyoruz. Hata sızmaz (bildirim gecikir, ekran etkilenmez).
 //
 // order_date = Trendyol'un GERÇEK sipariş tarihi (bizim ne zaman gördüğümüz değil).
@@ -533,12 +369,12 @@ async function recordOrderSightings(result: OrdersListResult): Promise<number> {
 // tazeler → bildirime dokunan kullanıcı siparişi listede görür. Salt-okuma.
 const NEW_ORDER_LOOKBACK_MS = 2 * 86_400_000;
 
-export async function checkNewTrendyolOrders(deps: PreviewDeps = {}): Promise<number> {
+export async function checkNewTrendyolOrders(deps: OrderSourceDeps = {}): Promise<number> {
   const fetchOrders = deps.fetchOrders ?? defaultGetOrders;
   const endDate = Date.now();
   const raw: TrendyolOrder[] = [];
   await collectPages(fetchOrders, { startDate: endDate - NEW_ORDER_LOOKBACK_MS, endDate }, raw);
-  const fresh = await recordOrderSightings(buildOrdersList(raw, new Map(), new Map()));
+  const fresh = await recordOrderSightings(buildOrdersList(raw, new Map()));
   if (fresh > 0 && !deps.fetchOrders) void warmOrdersSnapshot();
   return fresh;
 }
@@ -632,8 +468,8 @@ async function fetchOrdersListLive(
       raw.flatMap(o => o.lines ?? []).map(l => (l.barcode ? String(l.barcode) : "")).filter(Boolean),
     ),
   ];
-  const { matchMap, channelMap } = await loadMatchAndChannel(barcodes);
-  return buildOrdersList(raw, matchMap, channelMap);
+  const channelMap = await loadChannelInfo(barcodes);
+  return buildOrdersList(raw, channelMap);
 }
 
 // Arka plan tazeleme: canlı çekip snapshot'ı günceller. Eşzamanlı tazelemeleri
@@ -672,7 +508,7 @@ export async function warmOrdersSnapshot(params: OrdersListParams = { windowDays
 // Her yoldan dönen siparişlere takip edilen kargo değişikliği iliştirilir.
 export async function listTrendyolOrders(
   params: OrdersListParams = {},
-  deps: PreviewDeps = {},
+  deps: OrderSourceDeps = {},
 ): Promise<OrdersListResult> {
   const settings = await getSettings();
   if (!settings.marketplaceSyncEnabled) {
@@ -741,7 +577,7 @@ function packageLookupWindow(orderDate: number | null, now: number): { startDate
 // Flag kontrolü çağıranın sorumluluğundadır. Stoğa/DB'ye yazmaz.
 export async function refreshOrderPackages(
   ref: { orderNumber: string; orderDate: number | null },
-  deps: PreviewDeps = {},
+  deps: OrderSourceDeps = {},
 ): Promise<DisplayOrder[]> {
   const fetchOrders = deps.fetchOrders ?? defaultGetOrders;
   const startedAt = Date.now();
@@ -756,8 +592,8 @@ export async function refreshOrderPackages(
   const barcodes = [
     ...new Set(mine.flatMap(o => o.lines ?? []).map(l => (l.barcode ? String(l.barcode) : "")).filter(Boolean)),
   ];
-  const { matchMap, channelMap } = await loadMatchAndChannel(barcodes);
-  const orders = buildOrdersList(mine, matchMap, channelMap).orders;
+  const channelMap = await loadChannelInfo(barcodes);
+  const orders = buildOrdersList(mine, channelMap).orders;
   if (orders.length === 0) return orders;
 
   orderRefreshes.set(ref.orderNumber, { orders, startedAt });

@@ -95,9 +95,6 @@ function imageUrl(format: string | null | undefined): string | null {
 
 const str = (v: unknown): string | null => (v === undefined || v === null || String(v) === "" ? null : String(v));
 
-// merchantSku → iç ürün (channel_listings, channel='hepsiburada'; HB anahtarı merchantSku).
-export type HbMatchMap = Map<string, { productId: string; internalName: string }>;
-
 type RawLine = {
   id?: string | null;
   merchantSku?: string | null;
@@ -115,9 +112,8 @@ type RawLine = {
 
 type LineWithMoney = DisplayLine & { lineTotal: number | null; lineDiscount: number | null };
 
-function toLine(raw: RawLine, idx: number, matchMap: HbMatchMap): LineWithMoney {
+function toLine(raw: RawLine, idx: number): LineWithMoney {
   const merchantSku = str(raw.merchantSku);
-  const m = merchantSku ? matchMap.get(merchantSku) : undefined;
   const quantity = Number.isFinite(raw.quantity) && Number(raw.quantity) > 0 ? Math.floor(Number(raw.quantity)) : 1;
   const unitPrice = money(raw.unitPrice);
   const lineTotal = money(raw.totalPrice) ?? (unitPrice !== null ? unitPrice * quantity : null);
@@ -132,9 +128,6 @@ function toLine(raw: RawLine, idx: number, matchMap: HbMatchMap): LineWithMoney 
     unitPrice,
     commissionRate: typeof raw.commissionRate === "number" && Number.isFinite(raw.commissionRate) ? raw.commissionRate : null,
     vatRate: typeof raw.vatRate === "number" && Number.isFinite(raw.vatRate) ? raw.vatRate : null,
-    matched: !!m,
-    internalProductId: m?.productId ?? null,
-    internalName: m?.internalName ?? null,
     imageUrl: imageUrl(raw.productImageUrlFormat),
     channelTitle: str(raw.name),
     productUrl: null,
@@ -201,7 +194,6 @@ export type HbRawOrders = {
 export type HbEnrichment = {
   details: Map<string, HepsiburadaOrderDetail>;       // orderNumber → detay
   cargo: Map<string, HepsiburadaPackageCargoInfo>;    // packageNumber → kargo bilgisi
-  matchMap: HbMatchMap;
 };
 
 // Paketleri tekilleştirip geçerli kaydı seçer (saf).
@@ -255,7 +247,6 @@ function fromPacked(entry: PackageEntry, p: HepsiburadaPackage, enrich: HbEnrich
         properties: i.properties,
       },
       idx,
-      enrich.matchMap,
     ),
   );
   const cargo = enrich.cargo.get(entry.packageNumber);
@@ -305,7 +296,6 @@ function fromEvent(entry: PackageEntry, enrich: HbEnrichment): DisplayOrder {
         properties: i.properties,
       },
       idx,
-      enrich.matchMap,
     ),
   );
   const cargo = enrich.cargo.get(entry.packageNumber);
@@ -353,7 +343,6 @@ function fromOrderItems(
       toLine(
         { id: i.id, merchantSku: i.merchantSku, name: i.name, quantity: i.quantity, unitPrice: i.unitPrice, totalPrice: i.totalPrice },
         idx,
-        enrich.matchMap,
       ),
     );
     const first = group[0];
@@ -544,31 +533,6 @@ async function cachedFetch<T>(
   }
 }
 
-async function loadMatchMap(skus: string[]): Promise<HbMatchMap> {
-  const map: HbMatchMap = new Map();
-  if (skus.length === 0) return map;
-  const res = await pool.query<{ external_id: string; product_id: string; name: string }>(
-    `SELECT cl.external_id, cl.product_id, p.name
-       FROM channel_listings cl JOIN products p ON p.id = cl.product_id
-      WHERE cl.channel = 'hepsiburada' AND cl.external_id = ANY($1::text[])`,
-    [skus],
-  );
-  for (const r of res.rows) map.set(r.external_id, { productId: r.product_id, internalName: r.name });
-  return map;
-}
-
-function allMerchantSkus(raw: HbRawOrders, details: Map<string, HepsiburadaOrderDetail>): string[] {
-  const skus = new Set<string>();
-  const add = (v: unknown) => {
-    const s = str(v);
-    if (s) skus.add(s);
-  };
-  for (const p of raw.packed) for (const i of p.items ?? []) add(i.merchantSku);
-  for (const d of details.values()) for (const i of d.items ?? []) add(i.merchantSKU);
-  for (const i of [...raw.paid, ...raw.cancelled]) add(i.merchantSku);
-  return [...skus];
-}
-
 export type HbListParams = {
   startDate?: number; // ms
   endDate?: number;   // ms
@@ -623,8 +587,7 @@ async function fetchLive(params: HbListParams, source: HbOrderSource, useCache: 
     pruneCache(cargoCache, now);
   }
 
-  const matchMap = await loadMatchMap(allMerchantSkus(raw, details));
-  return buildHepsiburadaOrders(raw, { details, cargo, matchMap }, { windowStartMs: beginMs, windowEndMs: endMs });
+  return buildHepsiburadaOrders(raw, { details, cargo }, { windowStartMs: beginMs, windowEndMs: endMs });
 }
 
 // ── Liste snapshot'ı (stale-while-revalidate) — Trendyol görünümüyle aynı model ─
@@ -771,7 +734,7 @@ export async function checkNewHepsiburadaOrders(source: HbOrderSource = defaultH
   const [packed, paid] = await Promise.all([source.packedPackages(), source.paidOrders()]);
   const result = buildHepsiburadaOrders(
     { packed, events: { shipped: [], delivered: [], undelivered: [] }, paid, cancelled: [] },
-    { details: new Map(), cargo: new Map(), matchMap: new Map() },
+    { details: new Map(), cargo: new Map() },
   );
   const fresh = await recordOrderSightings(result);
   if (fresh > 0 && source === defaultHbOrderSource) void warmHepsiburadaOrders();

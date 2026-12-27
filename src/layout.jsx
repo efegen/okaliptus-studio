@@ -53,7 +53,6 @@ export const Icon = {
 
 export function Sidebar({ page, setPage }) {
   // Siparişler sekmesi yalnız pazaryeri senkronu açıkken görünür (dark ship).
-  // Eşleştirme artık sol barda değil — Ürünler sayfasından açılır.
   const settingsQuery = useQuery({
     queryKey: queryKeys.settings(),
     queryFn: getSettings,
@@ -115,7 +114,6 @@ export const PAGE_LABELS = {
   students: "Öğrenciler",
   catalog: "Dersler ve Eğitmenler",
   products: "Ürünler",
-  mapping: "Eşleştirme",
   site: "Site mağazası",
   orders: "Pazaryeri Siparişleri",
   movements: "Hareketler",

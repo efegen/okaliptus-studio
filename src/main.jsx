@@ -11,7 +11,6 @@ import { StudentProfilePage } from './student-profile';
 import { SettingsPage } from './settings';
 import { CatalogPage } from './catalog';
 import { ProductsPage } from './products';
-import { MappingPage } from './mapping';
 import { SiteStorePage } from './siteStore';
 import { OrdersPage } from './orders';
 import { MovementsPage } from './movements';
@@ -219,9 +218,8 @@ function App({ currentUser, onLogout }) {
           )}
           {page === "catalog" && <CatalogPage />}
           {page === "products" && <ProductsPage onNavigate={navigate} />}
-          {page === "mapping" && <MappingPage onNavigate={navigate} />}
           {page === "site" && <SiteStorePage onNavigate={navigate} />}
-          {page === "orders" && <OrdersPage onNavigate={navigate} />}
+          {page === "orders" && <OrdersPage />}
           {page === "movements" && <MovementsPage onOpenStudent={openStudent} />}
           {page === "settings" && <SettingsPage currentUser={currentUser} />}
           {page === "product-sale" && (

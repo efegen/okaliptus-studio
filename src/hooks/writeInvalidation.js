@@ -30,7 +30,7 @@ const LESSONS_AND_MONEY = [
   ['productSale'],
 ];
 
-const PRODUCTS = [['products'], ['product'], ['mapping']];
+const PRODUCTS = [['products'], ['product']];
 
 // Etkinlik ödemeleri/ücretleri öğrenci bakiyesine ve finansa yansır. Etkinliğin
 // kendi ekran anahtarlarına dokunulmaz (kendi akışları tazeliyor).
@@ -46,6 +46,7 @@ export const SYNCED_QUERY_KEYS = [
   ['instructors'],
   ['lessonTypes'],
   ['siteInquiries'],
+  ['marketplaceProducts'],
 ];
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -126,9 +127,10 @@ export function queryKeysForWrite(method, path) {
       // Öğrenciye özel fiyatlar profilde görünür.
       return [['lessonTypes'], ['weekLessons'], ['student']];
     case 'products':
-    case 'channels':
-    case 'mapping':
       return PRODUCTS;
+    case 'marketplace-products':
+      // Eşleştirme ya da mağazalardan yeniden okuma ("Stok ve fiyat" ekranı).
+      return [['marketplaceProducts']];
     case 'site-products':
       return [['siteProducts']];
     case 'site-inquiries':
