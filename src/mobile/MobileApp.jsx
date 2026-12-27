@@ -430,7 +430,10 @@ export function MobileApp({
     const root = typeof document !== 'undefined' ? document.documentElement : null;
     if (!vv || !root) return undefined;
     const update = () => {
-      const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      // Ana ekrana eklenmiş uygulamada innerHeight klavyeyle küçülebiliyor; sayfanın
+      // kendi yüksekliği küçülmediyse o esas alınır.
+      const full = Math.max(window.innerHeight, root.clientHeight);
+      const inset = Math.max(0, full - vv.height - vv.offsetTop);
       root.style.setProperty('--mobile-kb-h', inset > 80 ? `${Math.round(inset)}px` : '0px');
     };
     update();
@@ -491,7 +494,7 @@ export function MobileApp({
     body = <MobileInquirySuspects onBack={() => setPage('inquiries')} />;
   } else if (page === 'stock-prices') {
     // İki mağazanın ilanları; ürün sayfası aynı ekranın üstünde açılır.
-    body = <MobileStockPrices onBack={() => setPage('menu')} />;
+    body = <MobileStockPrices onBack={() => setPage('menu')} onOpenSettings={() => setPage('settings')} />;
   } else if (page === 'site-stats') {
     body = (
       <MobileSiteStats

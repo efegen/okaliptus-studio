@@ -63,7 +63,7 @@ function open(data = sample(), props = {}) {
   api.getMarketplaceProducts.mockImplementation(async () => current);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
-    <QueryClientProvider client={client}><MobileStockPrices onBack={props.onBack || (() => {})} /></QueryClientProvider>,
+    <QueryClientProvider client={client}><MobileStockPrices onBack={props.onBack || (() => {})} onOpenSettings={props.onOpenSettings} /></QueryClientProvider>,
   );
 }
 
@@ -301,7 +301,7 @@ describe('ürün sayfası', () => {
     expect(within(page).getByText('₺389')).toBeInTheDocument();
     expect(within(page).getByRole('link', { name: 'Trendyol’da ilanı gör' })).toHaveAttribute('href', 'https://www.trendyol.com/x-p-1');
     fireEvent.click(within(page).getByRole('button', { name: /Sarı/ }));
-    expect(within(page).getByText('Mağazalarda farklı yazıyor')).toBeInTheDocument();
+    expect(within(page).getByText('İki mağazada farklı')).toBeInTheDocument();
     fireEvent.click(within(page).getByRole('button', { name: /Turuncu/ }));
     expect(within(page).getByText('Satışa kapalı')).toBeInTheDocument();
     expect(within(page).getByRole('button', { name: 'Eşini seç' })).toBeInTheDocument();
@@ -389,15 +389,19 @@ describe('düzenleme kuralları', () => {
 
 describe('stok ve fiyat gönderme', () => {
   const editable = (over = {}) => sample({ editable: true, ...over });
-  async function openBlack(data = editable()) {
-    open(data);
+  async function openBlack(data = editable(), props) {
+    open(data, props);
     fireEvent.click(await screen.findByRole('button', { name: 'Lotus Buhurdanlık, ürün sayfası' }));
     return screen.getByRole('region', { name: 'Lotus Buhurdanlık' });
   }
   const type = (page, label, value) => fireEvent.change(within(page).getByLabelText(label), { target: { value } });
 
-  it('ayar kapalıyken kutu ve kaydet düğmesi yoktur', async () => {
-    const page = await openBlack(sample());
+  it('ayar kapalıyken kutu ve kaydet düğmesi yoktur, nedeni ve ayarların yolu yazar', async () => {
+    const onOpenSettings = vi.fn();
+    const page = await openBlack(sample(), { onOpenSettings });
+    expect(within(page).getByText('Stok ve fiyat düzenleme kapalı')).toBeInTheDocument();
+    fireEvent.click(within(page).getByRole('button', { name: 'Ayarları aç' }));
+    expect(onOpenSettings).toHaveBeenCalled();
     expect(within(page).queryByLabelText('Stok')).toBeNull();
     expect(within(page).queryByLabelText('Trendyol fiyatı')).toBeNull();
     expect(within(page).queryByRole('button', { name: 'Kaydet' })).toBeNull();
@@ -410,13 +414,53 @@ describe('stok ve fiyat gönderme', () => {
       return { status: 'sent', updates };
     });
     const page = await openBlack();
+    expect(within(page).queryByText('Stok ve fiyat düzenleme kapalı')).toBeNull();
     type(page, 'Stok', '14');
-    expect(within(page).getByText('Şu an 9')).toBeInTheDocument();
+    expect(within(page).getByText('Önceki stok 9')).toBeInTheDocument();
+    expect(within(page).getByText('İki mağazaya da gönderilecek.')).toBeInTheDocument();
     fireEvent.click(within(page).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(api.sendMarketplaceChanges).toHaveBeenCalledWith([expect.objectContaining({ trendyolId: 'T-SIY', hepsiburadaId: 'H-SIY', stock: 14 })]));
     expect(await within(page).findAllByText('Stok gönderiliyor…')).toHaveLength(2);
     expect(within(page).getByLabelText('Stok')).toHaveValue('14');
-    expect(within(page).queryByRole('button', { name: 'Kaydet' })).toBeNull();
+    expect(within(page).getByText('Gönderiliyor. Beklemeden çıkabilirsin.')).toBeInTheDocument();
+    expect(within(page).getByRole('button', { name: 'Listeye dön' })).toBeInTheDocument();
+  });
+
+  it('Kaydet baştan beri görünür, değişiklik olunca açılır, Vazgeç geri kapatır', async () => {
+    const page = await openBlack();
+    expect(within(page).getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+    fireEvent.click(within(page).getByRole('button', { name: 'Artır' }));
+    expect(within(page).getByRole('button', { name: 'Kaydet' })).toBeEnabled();
+    fireEvent.click(within(page).getByRole('button', { name: 'Vazgeç' }));
+    expect(within(page).getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+    expect(within(page).getByLabelText('Stok')).toHaveValue('9');
+  });
+
+  it('adetler farklıysa hazır sayı göstermez, hangisinin doğru olduğunu sorar', async () => {
+    const page = await openBlack();
+    fireEvent.click(within(page).getByRole('button', { name: /Sarı/ }));
+    expect(within(page).getByText('İki mağazada farklı. Doğrusunu seç ya da yaz.')).toBeInTheDocument();
+    expect(within(page).getByLabelText('Stok')).toHaveValue('');
+    const choice = within(page).getByRole('group', { name: 'Hangi adet doğru' });
+    fireEvent.click(within(choice).getByRole('button', { name: /Trendyol/ }));
+    expect(within(page).getByLabelText('Stok')).toHaveValue('6');
+    expect(within(page).getByText('İki mağazada da 6 olacak')).toBeInTheDocument();
+    expect(within(page).getByText('Hepsiburada’ya gönderilecek.')).toBeInTheDocument(); // Trendyol zaten 6
+    expect(within(page).getByRole('button', { name: 'Kaydet' })).toBeEnabled();
+  });
+
+  it('sonucu kaydet çubuğunda yazar: güncellendi ya da hangi mağazada olmadığı', async () => {
+    const sent = [upd('trendyol', 'T-SIY', 'stock', 'pending', { from: 9 }), upd('hepsiburada', 'H-SIY', 'stock', 'pending', { from: 9 })];
+    api.sendMarketplaceChanges.mockImplementation(async () => {
+      current = { ...current, updates: [{ ...sent[0], status: 'rejected', reason: 'x', settledAt: sent[0].requestedAt }, { ...sent[1], status: 'applied', settledAt: sent[1].requestedAt }] };
+      return { status: 'sent', updates: sent };
+    });
+    const page = await openBlack();
+    type(page, 'Stok', '14');
+    fireEvent.click(within(page).getByRole('button', { name: 'Kaydet' }));
+    expect(await within(page).findByText('Trendyol’da olmadı. Nedeni yukarıda yazıyor.')).toBeInTheDocument();
+    type(page, 'Stok', '15'); // yeni düzenleme eski sonucu kaldırır
+    expect(within(page).queryByText(/olmadı/)).toBeNull();
   });
 
   it('%30 ve üstü fiyat değişikliğini önce sorar', async () => {
@@ -514,6 +558,7 @@ describe('erişim', () => {
     const { rerender } = render(<MobileMenu user={{ displayName: 'A', role: 'admin' }} onNavigate={() => {}} onLogout={() => {}} />);
     expect(screen.getByText('Stok ve fiyat')).toBeInTheDocument();
     expect(canSeePage('assistant', 'stock-prices')).toBe(false);
+    expect(queryKeysForWrite('PATCH', '/settings')).toContainEqual(['marketplaceProducts']); // gönderme anahtarı
     expect(queryKeysForWrite('POST', '/marketplace-products/links')).toEqual([['marketplaceProducts']]);
     rerender(<div />);
   });

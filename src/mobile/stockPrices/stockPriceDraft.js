@@ -122,6 +122,13 @@ export function toItems(units, draft, fresh = []) {
   });
 }
 
+/** Değişikliklerin gideceği mağazalar (stok, değeri zaten aynı olan mağazaya gitmez). */
+export function targetStores(units, draft) {
+  return STORE_IDS.filter((s) => units.some((u) => u[s] && (
+    priceChanged(u, draft, s) || (stockChanged(u, draft) && parseStock(draft[u.key].stock) !== u[s].stock)
+  )));
+}
+
 /** "Bu arada değişmiş" satırları. */
 export function changedLines(units, changed) {
   return changed.map((c) => {

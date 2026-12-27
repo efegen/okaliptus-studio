@@ -523,7 +523,7 @@ export function SettingsPage({ currentUser }) {
           </div>
         )}
 
-        <div className="stg-actions">
+        <div className={'stg-actions' + (isDirty ? ' is-dirty' : '')}>
           <button
             type="submit"
             className="btn btn-primary"

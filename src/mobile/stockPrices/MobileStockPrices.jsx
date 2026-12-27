@@ -3,7 +3,7 @@
 // Ürün 1. Hesaplar stockPriceModel.js'te.
 //
 // Mağazalara yazan tek yol ürün sayfasındaki "Kaydet"tir ve Ayarlar → Pazaryeri →
-// "Stok ve fiyat gönderme" kapalıyken (varsayılan) düzenleme hiç görünmez. Yenileme
+// "Stok ve fiyat gönderme" kapalıyken (varsayılan) ürün sayfası bunu yazar, kutular görünmez. Yenileme
 // yalnız okur, eşleştirme panelde durur.
 //
 // Dokunma kuralı: satır ürün sayfasını açar. Seçenekli üründe ad/fotoğraf sayfayı,
@@ -185,7 +185,7 @@ function Row({ units, name, imageUrl, meta, scope, off, child, group, open, onOp
   );
 }
 
-export function MobileStockPrices({ onBack }) {
+export function MobileStockPrices({ onBack, onOpenSettings }) {
   const queryClient = useQueryClient();
   const key = queryKeys.marketplaceProducts();
   const query = useQuery({
@@ -488,6 +488,7 @@ export function MobileStockPrices({ onBack }) {
           onSave={save}
           onDismiss={dismiss}
           onRefresh={() => refresh.mutate()}
+          onOpenSettings={onOpenSettings}
         />
       )}
 

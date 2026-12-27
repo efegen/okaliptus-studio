@@ -120,7 +120,8 @@ export function queryKeysForWrite(method, path) {
     case 'calendar-events':
       return [['calendarEvents']];
     case 'settings':
-      return [['settings'], ['weeklyKpi'], ['financeFlow'], ['occupancyFlow']];
+      // marketplaceProducts: "Stok ve fiyat gönderme" anahtarı o listenin yanıtında gelir.
+      return [['settings'], ['weeklyKpi'], ['financeFlow'], ['occupancyFlow'], ['marketplaceProducts']];
     case 'instructors':
       return [['instructors'], ['weekLessons']];
     case 'lesson-types':

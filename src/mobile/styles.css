@@ -5391,6 +5391,12 @@
     justify-content: stretch;
     padding-top: 4px;
   }
+  /* Kaydedilmemiş değişiklik varken düğme sayfanın sonunda kaybolmasın. */
+  .mobile-main .stg-actions.is-dirty {
+    position: sticky;
+    bottom: calc(64px + env(safe-area-inset-bottom) + 10px);
+    z-index: 4;
+  }
   .mobile-main .stg-actions .btn {
     width: 100%;
     justify-content: center;

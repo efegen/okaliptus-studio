@@ -20,6 +20,7 @@ import {
   parseStock,
   priceText,
   samePrices,
+  targetStores,
   toItems,
   toggleAll,
   writeField,
@@ -114,18 +115,20 @@ function StoreStatus({ listing, editable, busy, onResend, onDismiss, onRefresh }
   );
 }
 
+/** Stok: iki mağaza için tek sayı. Mağazalar farklıysa hangisinin doğru olduğu sorulur. */
 function StockRow({ unit, draft, editable, onType }) {
   const paired = Boolean(unit.trendyol && unit.hepsiburada);
-  const text = fieldText(unit, draft, 'stock');
-  const n = parseStock(text);
   const edited = isFieldChanged(unit, draft, 'stock');
+  const asking = unit.differs && !edited; // henüz doğru sayı yok: kutu boş durur
+  const text = asking ? '' : fieldText(unit, draft, 'stock');
+  const n = parseStock(text);
   const problem = fieldProblem(unit, draft, 'stock');
 
-  let note = paired ? 'İki mağazada da aynı' : `${STORES[unit.store].at} yazan`;
-  let warn = false;
-  if (editable) note = paired ? 'İki mağazaya da yazılır' : `Yalnız ${STORES[unit.store].name}’${unit.store === 'trendyol' ? 'a' : 'ya'} yazılır`;
-  if (unit.differs && !edited) { note = 'Mağazalarda farklı yazıyor'; warn = true; }
-  if (edited && n === 0) { note = paired ? 'Sıfır olunca iki mağazada da satıştan kalkar' : 'Sıfır olunca satıştan kalkar'; warn = true; } else if (edited && !unit.differs) note = `Şu an ${unit.stock}`;
+  let note = paired ? 'İki mağazada da aynı' : `Yalnız ${STORES[unit.store].at}`;
+  if (asking) note = editable ? 'İki mağazada farklı. Doğrusunu seç ya da yaz.' : 'İki mağazada farklı';
+  else if (edited && n === 0) note = paired ? 'İki mağazada da satıştan kalkar' : 'Satıştan kalkar';
+  else if (edited) note = unit.differs ? `İki mağazada da ${n} olacak` : `Önceki stok ${unit.stock}`;
+  const warn = asking || (edited && n === 0);
 
   const step = (by) => onType('stock', String(Math.max(0, Math.min(20000, (n ?? 0) + by))));
   return (
@@ -138,8 +141,9 @@ function StockRow({ unit, draft, editable, onType }) {
         {editable ? (
           <span className="stk-stepper">
             <button type="button" aria-label="Azalt" disabled={!n} onClick={() => step(-1)}><StkIcon.Minus /></button>
-            <input type="text" inputMode="numeric" aria-label="Stok" value={text} onFocus={(e) => e.target.select()} onChange={(e) => onType('stock', cleanStock(e.target.value))} />
-            <button type="button" aria-label="Artır" onClick={() => step(1)}><StkIcon.Plus /></button>
+            <input type="text" inputMode="numeric" aria-label="Stok" value={text} placeholder={asking ? '?' : ''}
+              onFocus={(e) => e.target.select()} onChange={(e) => onType('stock', cleanStock(e.target.value))} />
+            <button type="button" aria-label="Artır" disabled={asking} onClick={() => step(1)}><StkIcon.Plus /></button>
           </span>
         ) : !unit.differs && <b className="stk-box-stock">{unit.stock}</b>}
       </div>
@@ -147,7 +151,7 @@ function StockRow({ unit, draft, editable, onType }) {
         <div className="stk-two" role="group" aria-label="Hangi adet doğru">
           {STORE_IDS.map((s) => {
             const value = String(unit[s].stock);
-            const inside = <><b>{value}</b><span>{STORES[s].at} yazan</span></>;
+            const inside = <><span><StoreDot store={s} />{STORES[s].name}</span><b>{value}</b></>;
             return editable
               ? <button key={s} type="button" aria-pressed={edited && text === value} className="stk-two-cell" onClick={() => onType('stock', value)}>{inside}</button>
               : <span key={s} className="stk-two-cell">{inside}</span>;
@@ -171,7 +175,7 @@ function PriceRow({ unit, store, draft, editable, onType, onMatch, ...status }) 
           <strong><StoreDot store={store} />{s.name}{l ? ' fiyatı' : ''}</strong>
           {!l && <span>{unit.status === 'single' ? 'Burada satmıyorsun' : 'Eşi seçilmedi'}</span>}
           {problem ? <span className="stk-bad">{problem}</span>
-            : edited ? <span>Şu an {money(l.price) || 'fiyat yok'}</span>
+            : edited ? <span>{money(l.price) ? `Önceki fiyat ${money(l.price)}` : 'Fiyatı yoktu'}</span>
               : closed ? <span className="stk-warn">{l.locked ? 'Mağaza ilanı kilitlemiş' : 'Satışa kapalı'}</span>
                 : l?.url && <a href={l.url} target="_blank" rel="noreferrer" aria-label={`${s.at} ilanı gör`}>İlanı gör<StkIcon.Out /></a>}
         </span>
@@ -190,9 +194,69 @@ function PriceRow({ unit, store, draft, editable, onType, onMatch, ...status }) 
   );
 }
 
+const storeList = (stores, suffix) => (stores.length === 2 ? `İki mağaza${suffix[0]}` : `${STORES[stores[0]].name}${suffix[stores[0] === 'trendyol' ? 1 : 2]}`);
+
+/**
+ * Sayfanın altındaki sabit çubuk: kaydetmenin her adımı aynı yerde görünür.
+ * değişiklik yok → nereye gideceği → gönderiliyor → sonuç (ya da kaydı durduran soru/hata).
+ */
+function SaveBar({ units, unit, draft, words, saving, error, question, sent, onAnswerNo, onCancel, onSave, onBack }) {
+  if (question) {
+    return (
+      <div className="stk-savebar" role="alertdialog" aria-label={question.title}>
+        <h3>{question.title}</h3>
+        {question.lines.map((line) => <p key={line}>{line}</p>)}
+        <div className="stk-savebar-row is-even">
+          <button type="button" className="stk-btn" onClick={onAnswerNo}>{question.no}</button>
+          <button type="button" className="stk-btn is-dark" onClick={question.yes[1]}>{question.yes[0]}</button>
+        </div>
+      </div>
+    );
+  }
+  const changed = units.filter((u) => isUnitChanged(u, draft));
+  const dirty = changed.length > 0;
+  const problem = firstProblem(units, draft);
+  const elsewhere = problem && !firstProblem([unit], draft); // sorun ekranda olmayan bir seçenekte
+
+  let line = null;
+  if (error) line = <p className="stk-error" role="alert">{error}</p>;
+  else if (elsewhere) line = <p className="stk-error">{problem.unit.variant || problem.unit.name}: {problem.text}</p>;
+  else if (dirty && !problem) {
+    const to = storeList(targetStores(changed, draft), ['ya da', '’a', '’ya']);
+    line = <p>{changed.length > 1 ? `${changed.length} ${words.at} değişiklik var. ` : ''}{to} gönderilecek.</p>;
+  } else if (!dirty && sent) {
+    const mine = units.flatMap((u) => STORE_IDS.flatMap((s) => KINDS.map((k) => updateOf(u[s], k)))).filter((u) => u && sent.includes(u.id));
+    const bad = STORE_IDS.filter((s) => mine.some((u) => u.channel === s && (u.status === 'rejected' || u.status === 'unconfirmed')));
+    if (mine.some((u) => u.status === 'pending')) {
+      line = <p role="status"><span className="stk-dotspin" aria-hidden="true" />Gönderiliyor. Beklemeden çıkabilirsin.</p>;
+    } else if (bad.length > 0) {
+      line = <p role="status" className="stk-warn">{storeList(bad, ['da', '’da', '’da'])} olmadı. Nedeni yukarıda yazıyor.</p>;
+    } else if (mine.length > 0) {
+      line = <p role="status" className="is-ok"><StkIcon.Check size={16} />{storeList(STORE_IDS.filter((s) => mine.some((u) => u.channel === s)), ['da', '’da', '’da'])} güncellendi.</p>;
+    } else if (sent.length === 0) {
+      line = <p role="status">Mağazalarda zaten böyleydi.</p>;
+    }
+  }
+  return (
+    <div className="stk-savebar">
+      {line}
+      {!dirty && !saving && line
+        ? <button type="button" className="stk-btn" onClick={onBack}>Listeye dön</button>
+        : (
+          <div className={dirty ? 'stk-savebar-row' : 'stk-savebar-row is-one'}>
+            {dirty && <button type="button" className="stk-btn" disabled={saving} onClick={onCancel}>Vazgeç</button>}
+            <button type="button" className="stk-btn is-dark" disabled={saving || !dirty || Boolean(problem)} onClick={onSave}>
+              {saving ? 'Gönderiliyor…' : changed.length > 1 ? `${changed.length} ${words.i} kaydet` : 'Kaydet'}
+            </button>
+          </div>
+        )}
+    </div>
+  );
+}
+
 const percent = (ratio) => Math.round(ratio * 100);
 
-export function StockPriceProduct({ family, unit, editable, busy, onSelect, onBack, onMatch, onUnlink, onSave, onDismiss, onRefresh }) {
+export function StockPriceProduct({ family, unit, editable, busy, onSelect, onBack, onMatch, onUnlink, onSave, onDismiss, onRefresh, onOpenSettings }) {
   const units = family.units;
   const many = units.length > 1;
   const words = variantWords(unit.variantType || units.find((u) => u.variantType)?.variantType);
@@ -201,16 +265,16 @@ export function StockPriceProduct({ family, unit, editable, busy, onSelect, onBa
   const [ask, setAsk] = React.useState(null); // { kind: 'leave' | 'price' | 'changed', … }
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState(null);
+  const [sent, setSent] = React.useState(null); // son kaydın gönderim kimlikleri; yeni düzenlemede silinir
 
-  const changed = units.filter((u) => isUnitChanged(u, draft));
-  const dirty = changed.length > 0;
-  const problem = firstProblem(units, draft);
+  const dirty = units.some((u) => isUnitChanged(u, draft));
   const priced = units.filter((u) => STORE_IDS.some((s) => u[s])).length;
 
   function type(field, text) {
     setDraft(writeField(draft, units, unit, field, text, all));
     setAsk(null);
     setError(null);
+    setSent(null);
   }
   // Kaydedilmemiş değişiklik varken sayfadan ayrılan her yol önce sorar.
   const leave = (go) => () => (dirty ? setAsk({ kind: 'leave', go }) : go());
@@ -229,7 +293,10 @@ export function StockPriceProduct({ family, unit, editable, busy, onSelect, onBa
     try {
       const result = await onSave(toItems(units, nextDraft, fresh));
       if (result.status === 'changed') setAsk({ kind: 'changed', changed: result.changed });
-      else setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !targets.some((u) => u.key === k))));
+      else {
+        setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !targets.some((u) => u.key === k))));
+        setSent(result.updates.map((u) => u.id));
+      }
     } catch (err) {
       setError(err?.message || 'Gönderilemedi. Tekrar dene.');
     } finally {
@@ -265,15 +332,20 @@ export function StockPriceProduct({ family, unit, editable, busy, onSelect, onBa
     }),
   }[ask.kind]();
 
-  const bar = editable && (dirty || saving || question || error);
   const sub = [many ? unit.variant : null, unit.code].filter(Boolean).join(', ');
   const emptyText = unit.nameless
     ? 'Adı ve fotoğrafı eşleşince gelir'
     : unit.status === 'linked' ? 'Fotoğrafı yok' : 'Fotoğrafı eşleşince gelir';
   const shared = { unit, draft, editable: editable && !saving, onType: type };
 
+  // Klavye açılınca sayfa kısalır; yazılan kutu kısalan alanın dışında kalmasın.
+  const keepVisible = (e) => {
+    const el = e.target;
+    if (el.tagName === 'INPUT' && el.type === 'text') setTimeout(() => el.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 350);
+  };
+
   return (
-    <div className={`stk-product${bar ? ' has-bar' : ''}`} role="region" aria-label={family.name}>
+    <div className={`stk-product${editable ? ' has-bar' : ''}`} role="region" aria-label={family.name} onFocus={keepVisible}>
       <div className="stk-product-scroll">
         <div className={`stk-hero${unit.imageUrl ? (many ? ' is-many' : '') : ' is-empty'}`}>
           <Photo src={unit.imageUrl} alt={unit.name} width={800} className="is-hero" iconSize={30}>{emptyText}</Photo>
@@ -284,6 +356,12 @@ export function StockPriceProduct({ family, unit, editable, busy, onSelect, onBa
             <p className="stk-product-sub">{sub}</p>
           </div>
           {many && <VariantStrip units={units} draft={draft} selected={unit} label={words.B} onSelect={onSelect} />}
+          {!editable && (
+            <div className="stk-off">
+              <p><strong>Stok ve fiyat düzenleme kapalı</strong>Ayarlar’da “Stok ve fiyat gönderme”yi aç, sonra Kaydet’e bas.</p>
+              <button type="button" className="stk-btn" onClick={onOpenSettings}>Ayarları aç</button>
+            </div>
+          )}
           <div className="stk-box">
             <StockRow {...shared} />
             {STORE_IDS.map((s) => (
@@ -306,32 +384,9 @@ export function StockPriceProduct({ family, unit, editable, busy, onSelect, onBa
       </div>
       <button type="button" className="stk-backfab" onClick={leave(onBack)} aria-label="Geri"><StkIcon.Back /></button>
 
-      {bar && (
-        <div className="stk-savebar">
-          {question ? (
-            <div role="alertdialog" aria-label={question.title}>
-              <h3>{question.title}</h3>
-              {question.lines.map((line) => <p key={line}>{line}</p>)}
-              <div className="stk-savebar-row">
-                <button type="button" className="stk-btn" onClick={() => setAsk(null)}>{question.no}</button>
-                <button type="button" className="stk-btn is-dark" onClick={question.yes[1]}>{question.yes[0]}</button>
-              </div>
-            </div>
-          ) : (
-            <>
-              {error && <p className="stk-error" role="alert">{error}</p>}
-              {!error && problem && !firstProblem([unit], draft) && (
-                <p className="stk-error">{problem.unit.variant || problem.unit.name}: {problem.text}</p>
-              )}
-              <div className="stk-savebar-row">
-                <button type="button" className="stk-btn" disabled={saving} onClick={() => { setDraft({}); setError(null); }}>Vazgeç</button>
-                <button type="button" className="stk-btn is-dark" disabled={saving || !dirty || Boolean(problem)} onClick={() => submit(draft)}>
-                  {saving ? 'Gönderiliyor…' : changed.length > 1 ? `${changed.length} ${words.i} kaydet` : 'Kaydet'}
-                </button>
-              </div>
-            </>
-          )}
-        </div>
+      {editable && (
+        <SaveBar units={units} unit={unit} draft={draft} words={words} saving={saving} error={error} question={question} sent={sent}
+          onAnswerNo={() => setAsk(null)} onCancel={() => { setDraft({}); setError(null); }} onSave={() => submit(draft)} onBack={onBack} />
       )}
     </div>
   );
