@@ -13,12 +13,12 @@ export const STORES = {
 export const STORE_IDS = ['trendyol', 'hepsiburada'];
 export const otherStore = (s) => (s === 'trendyol' ? 'hepsiburada' : 'trendyol');
 
-// Seçenek türüne göre sözcükler: { n: yalın, i: -i, of: -in, at: -de, B: başlık, this: "bu …" }
+// Seçenek türüne göre sözcükler: { n: yalın, of: -in, at: -de, B: başlık, this: "bu …" }
 const VARIANT_WORDS = {
-  renk: { n: 'renk', i: 'rengi', of: 'rengin', at: 'renkte', B: 'Renk', this: 'Bu rengin' },
-  koku: { n: 'koku', i: 'kokuyu', of: 'kokunun', at: 'kokuda', B: 'Koku', this: 'Bu kokunun' },
-  boy: { n: 'boy', i: 'boyu', of: 'boyun', at: 'boyda', B: 'Boy', this: 'Bu boyun' },
-  secenek: { n: 'seçenek', i: 'seçeneği', of: 'seçeneğin', at: 'seçenekte', B: 'Seçenek', this: 'Bu seçeneğin' },
+  renk: { n: 'renk', of: 'rengin', at: 'renkte', B: 'Renk', this: 'Bu rengin' },
+  koku: { n: 'koku', of: 'kokunun', at: 'kokuda', B: 'Koku', this: 'Bu kokunun' },
+  boy: { n: 'boy', of: 'boyun', at: 'boyda', B: 'Boy', this: 'Bu boyun' },
+  secenek: { n: 'seçenek', of: 'seçeneğin', at: 'seçenekte', B: 'Seçenek', this: 'Bu seçeneğin' },
 };
 export const variantWords = (type) => VARIANT_WORDS[type] || VARIANT_WORDS.secenek;
 

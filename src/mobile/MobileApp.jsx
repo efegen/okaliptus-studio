@@ -90,6 +90,7 @@ export function MobileApp({
   onLogout,
 }) {
   const queryClient = useQueryClient();
+  const [stockProductOpen, setStockProductOpen] = React.useState(false); // Stok ve fiyat → ürün sayfası (tam ekran)
   const onStudentsPage = page === 'students';
   const onMenuChild = page === 'settings' || page === 'catalog' || page === 'products' || page === 'movements' || page === 'events' || page === 'users';
   const onProductSale = page === 'product-sale' || page === 'product-sale-checkout';
@@ -494,7 +495,7 @@ export function MobileApp({
     body = <MobileInquirySuspects onBack={() => setPage('inquiries')} />;
   } else if (page === 'stock-prices') {
     // İki mağazanın ilanları; ürün sayfası aynı ekranın üstünde açılır.
-    body = <MobileStockPrices onBack={() => setPage('menu')} onOpenSettings={() => setPage('settings')} />;
+    body = <MobileStockPrices onBack={() => setPage('menu')} onOpenSettings={() => setPage('settings')} onFullScreen={setStockProductOpen} />;
   } else if (page === 'site-stats') {
     body = (
       <MobileSiteStats
@@ -748,7 +749,7 @@ export function MobileApp({
       <main className="mobile-main" data-screen-label={page}>
         {body}
       </main>
-      {page !== 'order-detail' && page !== 'collect-payment' && page !== 'notes' && page !== 'inquiry-detail' && page !== 'inquiry-suspects' && page !== 'site-live' && !onEventSubPage && (
+      {page !== 'order-detail' && page !== 'collect-payment' && page !== 'notes' && page !== 'inquiry-detail' && page !== 'inquiry-suspects' && page !== 'site-live' && !onEventSubPage && !stockProductOpen && (
         <BottomTabBar
           page={page}
           onNavigate={handleNavigate}

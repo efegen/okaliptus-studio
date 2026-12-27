@@ -8,7 +8,6 @@
 import React from 'react';
 import { KINDS, STORES, STORE_IDS, isOpen, isSending, money, updateOf, variantWords } from './stockPriceModel';
 import {
-  bigPriceChanges,
   changedLines,
   cleanPrice,
   cleanStock,
@@ -19,12 +18,13 @@ import {
   isUnitChanged,
   parseStock,
   priceText,
+  previewStores,
   samePrices,
-  targetStores,
   toItems,
   toggleAll,
   writeField,
 } from './stockPriceDraft';
+import { PreviewSheet } from './PreviewSheet';
 import { Photo, StkIcon, StoreDot } from './parts';
 
 const KIND_NAME = { stock: 'Stok', price: 'Fiyat' };
@@ -198,9 +198,9 @@ const storeList = (stores, suffix) => (stores.length === 2 ? `İki mağaza${suff
 
 /**
  * Sayfanın altındaki sabit çubuk: kaydetmenin her adımı aynı yerde görünür.
- * değişiklik yok → nereye gideceği → gönderiliyor → sonuç (ya da kaydı durduran soru/hata).
+ * değişiklik yok → nereye gideceği → (önizleme penceresi) → gönderiliyor → sonuç.
  */
-function SaveBar({ units, unit, draft, words, saving, error, question, sent, onAnswerNo, onCancel, onSave, onBack }) {
+function SaveBar({ units, unit, draft, words, question, sent, onAnswerNo, onCancel, onPreview, onBack }) {
   if (question) {
     return (
       <div className="stk-savebar" role="alertdialog" aria-label={question.title}>
@@ -219,10 +219,9 @@ function SaveBar({ units, unit, draft, words, saving, error, question, sent, onA
   const elsewhere = problem && !firstProblem([unit], draft); // sorun ekranda olmayan bir seçenekte
 
   let line = null;
-  if (error) line = <p className="stk-error" role="alert">{error}</p>;
-  else if (elsewhere) line = <p className="stk-error">{problem.unit.variant || problem.unit.name}: {problem.text}</p>;
+  if (elsewhere) line = <p className="stk-error">{problem.unit.variant || problem.unit.name}: {problem.text}</p>;
   else if (dirty && !problem) {
-    const to = storeList(targetStores(changed, draft), ['ya da', '’a', '’ya']);
+    const to = storeList(previewStores(units, draft).filter((p) => p.changes.length > 0).map((p) => p.store), ['ya da', '’a', '’ya']);
     line = <p>{changed.length > 1 ? `${changed.length} ${words.at} değişiklik var. ` : ''}{to} gönderilecek.</p>;
   } else if (!dirty && sent) {
     const mine = units.flatMap((u) => STORE_IDS.flatMap((s) => KINDS.map((k) => updateOf(u[s], k)))).filter((u) => u && sent.includes(u.id));
@@ -240,21 +239,17 @@ function SaveBar({ units, unit, draft, words, saving, error, question, sent, onA
   return (
     <div className="stk-savebar">
       {line}
-      {!dirty && !saving && line
+      {!dirty && line
         ? <button type="button" className="stk-btn" onClick={onBack}>Listeye dön</button>
         : (
           <div className={dirty ? 'stk-savebar-row' : 'stk-savebar-row is-one'}>
-            {dirty && <button type="button" className="stk-btn" disabled={saving} onClick={onCancel}>Vazgeç</button>}
-            <button type="button" className="stk-btn is-dark" disabled={saving || !dirty || Boolean(problem)} onClick={onSave}>
-              {saving ? 'Gönderiliyor…' : changed.length > 1 ? `${changed.length} ${words.i} kaydet` : 'Kaydet'}
-            </button>
+            {dirty && <button type="button" className="stk-btn" onClick={onCancel}>Vazgeç</button>}
+            <button type="button" className="stk-btn is-dark" disabled={!dirty || Boolean(problem)} onClick={onPreview}>Önizle ve gönder</button>
           </div>
         )}
     </div>
   );
 }
-
-const percent = (ratio) => Math.round(ratio * 100);
 
 export function StockPriceProduct({ family, unit, editable, busy, onSelect, onBack, onMatch, onUnlink, onSave, onDismiss, onRefresh, onOpenSettings }) {
   const units = family.units;
@@ -262,7 +257,8 @@ export function StockPriceProduct({ family, unit, editable, busy, onSelect, onBa
   const words = variantWords(unit.variantType || units.find((u) => u.variantType)?.variantType);
   const [draft, setDraft] = React.useState({});
   const [all, setAll] = React.useState(() => many && samePrices(units));
-  const [ask, setAsk] = React.useState(null); // { kind: 'leave' | 'price' | 'changed', … }
+  const [ask, setAsk] = React.useState(null); // kaydetmeden çıkma sorusu: { go }
+  const [preview, setPreview] = React.useState(null); // önizleme açık: { fresh } (mağazada bu arada değişenler)
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState(null);
   const [sent, setSent] = React.useState(null); // son kaydın gönderim kimlikleri; yeni düzenlemede silinir
@@ -277,23 +273,24 @@ export function StockPriceProduct({ family, unit, editable, busy, onSelect, onBa
     setSent(null);
   }
   // Kaydedilmemiş değişiklik varken sayfadan ayrılan her yol önce sorar.
-  const leave = (go) => () => (dirty ? setAsk({ kind: 'leave', go }) : go());
+  const leave = (go) => () => (dirty ? setAsk({ go }) : go());
 
-  async function submit(nextDraft, { sure = false, fresh = [] } = {}) {
-    const targets = units.filter((u) => isUnitChanged(u, nextDraft));
-    if (targets.length === 0 || saving) return;
-    const big = bigPriceChanges(units, nextDraft);
-    if (!sure && big.length > 0) {
-      setAsk({ kind: 'price', big });
-      return;
-    }
+  function openPreview() {
     setAsk(null);
+    setError(null);
+    setPreview({ fresh: [] });
+  }
+
+  async function send() {
+    const targets = units.filter((u) => isUnitChanged(u, draft));
+    if (targets.length === 0 || saving) return;
     setError(null);
     setSaving(true);
     try {
-      const result = await onSave(toItems(units, nextDraft, fresh));
-      if (result.status === 'changed') setAsk({ kind: 'changed', changed: result.changed });
+      const result = await onSave(toItems(units, draft, preview.fresh));
+      if (result.status === 'changed') setPreview({ fresh: result.changed });
       else {
+        setPreview(null);
         setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !targets.some((u) => u.key === k))));
         setSent(result.updates.map((u) => u.id));
       }
@@ -306,31 +303,16 @@ export function StockPriceProduct({ family, unit, editable, busy, onSelect, onBa
 
   function resend(update) {
     const field = update.kind === 'stock' ? 'stock' : update.channel;
-    const next = writeField(draft, units, unit, field, update.kind === 'stock' ? String(update.to) : priceText(update.to), false);
-    setDraft(next);
-    submit(next, { sure: true });
+    setDraft(writeField(draft, units, unit, field, update.kind === 'stock' ? String(update.to) : priceText(update.to), false));
+    openPreview();
   }
 
   const question = ask && {
-    leave: () => ({
-      title: 'Değişiklikleri kaydetmedin',
-      lines: ['Devam edersen yazdıkların silinir.'],
-      yes: ['Kaydetmeden devam et', () => { setDraft({}); setAsk(null); ask.go(); }],
-      no: 'Düzenlemeye dön',
-    }),
-    price: () => ({
-      title: `Fiyat yüzde ${percent(ask.big[0].ratio)} ${ask.big[0].to < ask.big[0].from ? 'düşüyor' : 'artıyor'}, doğru mu?`,
-      lines: ask.big.map((c) => `${STORES[c.store].at} ${money(c.from)} yerine ${money(c.to)} olacak.`),
-      yes: ['Evet, kaydet', () => submit(draft, { sure: true })],
-      no: 'Düzelt',
-    }),
-    changed: () => ({
-      title: 'Bu arada mağazada değişmiş',
-      lines: [...changedLines(units, ask.changed), 'Henüz hiçbir şey gönderilmedi.'],
-      yes: ['Yine de kaydet', () => submit(draft, { sure: true, fresh: ask.changed })],
-      no: 'Düzenlemeye dön',
-    }),
-  }[ask.kind]();
+    title: 'Değişiklikleri göndermedin',
+    lines: ['Devam edersen yazdıkların silinir.'],
+    yes: ['Göndermeden devam et', () => { setDraft({}); setAsk(null); ask.go(); }],
+    no: 'Düzenlemeye dön',
+  };
 
   const sub = [many ? unit.variant : null, unit.code].filter(Boolean).join(', ');
   const emptyText = unit.nameless
@@ -385,9 +367,22 @@ export function StockPriceProduct({ family, unit, editable, busy, onSelect, onBa
       <button type="button" className="stk-backfab" onClick={leave(onBack)} aria-label="Geri"><StkIcon.Back /></button>
 
       {editable && (
-        <SaveBar units={units} unit={unit} draft={draft} words={words} saving={saving} error={error} question={question} sent={sent}
-          onAnswerNo={() => setAsk(null)} onCancel={() => { setDraft({}); setError(null); }} onSave={() => submit(draft)} onBack={onBack} />
+        <SaveBar units={units} unit={unit} draft={draft} words={words} question={question} sent={sent}
+          onAnswerNo={() => setAsk(null)} onCancel={() => setDraft({})} onPreview={openPreview} onBack={onBack} />
       )}
+      <PreviewSheet
+        preview={preview && {
+          name: many ? family.name : unit.name,
+          stores: previewStores(units, draft, preview.fresh),
+          total: units.length,
+          words,
+          moved: preview.fresh.length > 0 ? changedLines(units, preview.fresh) : null,
+        }}
+        saving={saving}
+        error={error}
+        onClose={() => { setPreview(null); setError(null); }}
+        onSend={send}
+      />
     </div>
   );
 }

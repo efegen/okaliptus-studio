@@ -2,7 +2,7 @@
 // Menü → "Stok ve fiyat". Tasarım: "Studio Stok ve fiyat mobil" canvas'ı, Liste 1 +
 // Ürün 1. Hesaplar stockPriceModel.js'te.
 //
-// Mağazalara yazan tek yol ürün sayfasındaki "Kaydet"tir ve Ayarlar → Pazaryeri →
+// Mağazalara yazan tek yol ürün sayfasındaki önizlemenin "Gönder"idir ve Ayarlar → Pazaryeri →
 // "Stok ve fiyat gönderme" kapalıyken (varsayılan) ürün sayfası bunu yazar, kutular görünmez. Yenileme
 // yalnız okur, eşleştirme panelde durur.
 //
@@ -185,7 +185,7 @@ function Row({ units, name, imageUrl, meta, scope, off, child, group, open, onOp
   );
 }
 
-export function MobileStockPrices({ onBack, onOpenSettings }) {
+export function MobileStockPrices({ onBack, onOpenSettings, onFullScreen }) {
   const queryClient = useQueryClient();
   const key = queryKeys.marketplaceProducts();
   const query = useQuery({
@@ -386,6 +386,14 @@ export function MobileStockPrices({ onBack, onOpenSettings }) {
 
   const productUnit = findUnit(model, productRef);
   const matchUnit = findUnit(model, matchRef);
+
+  // Ürün sayfası açıkken alt sekme şeridi kalkar: iOS'ta sayfanın z-index'i şeridi
+  // geçemez, kaydet çubuğu arkasında kalır.
+  const fullScreen = Boolean(productUnit);
+  React.useLayoutEffect(() => {
+    onFullScreen?.(fullScreen);
+    return () => onFullScreen?.(false);
+  }, [fullScreen, onFullScreen]);
 
   let body;
   if (query.isPending) body = <p className="stk-state">Yükleniyor…</p>;

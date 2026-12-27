@@ -5,7 +5,7 @@
 
 import { STORES, STORE_IDS, money, updateOf } from './stockPriceModel';
 
-export const BIG_CHANGE = 0.3; // bu oranı geçen fiyat değişikliği kaydetmeden önce sorulur
+export const BIG_CHANGE = 0.3; // bu oranı geçen fiyat değişikliği önizlemede uyarılır
 export const TY_MAX_DROP = 0.7; // Trendyol daha büyük indirimde ürünü kilitler (sunucu da engeller)
 
 export const cleanStock = (text) => String(text).replace(/\D/g, '').slice(0, 5);
@@ -89,19 +89,28 @@ export function firstProblem(units, draft) {
   return null;
 }
 
-/** Yazım hatası olabilecek fiyatlar, mağaza başına en büyüğü: [{ store, from, to, ratio }] */
-export function bigPriceChanges(units, draft) {
-  return STORE_IDS.map((store) => units
-    .filter((u) => priceChanged(u, draft, store) && u[store].price > 0)
-    .map((u) => {
-      const from = u[store].price;
-      const to = parsePrice(draft[u.key][store]);
-      return { store, from, to, ratio: Math.abs(to - from) / from };
-    })
-    .filter((c) => c.ratio >= BIG_CHANGE)
-    .sort((a, b) => b.ratio - a.ratio)[0])
-    .filter(Boolean)
-    .sort((a, b) => b.ratio - a.ratio);
+/**
+ * Önizleme: her mağazada ne kaçtan kaça değişecek. Aynı değişiklik birkaç seçenekte
+ * varsa tek satırdır. `fresh` mağazadan az önce okunan değerlerdir (bkz. toItems).
+ * → [{ store, changes: [{ kind, from, to, names, ratio, big }] }]
+ */
+export function previewStores(units, draft, fresh = []) {
+  const changed = units.filter((u) => isUnitChanged(u, draft));
+  return STORE_IDS.filter((s) => changed.some((u) => u[s])).map((store) => {
+    const rows = new Map();
+    const add = (u, kind, to) => {
+      const now = fresh.find((f) => f.channel === store && f.listingId === u[store].id && f.kind === kind);
+      const from = now ? now.now : u[store][kind];
+      if (same(from, to)) return; // mağazada zaten bu değer var, gönderilmez
+      const key = `${kind}:${from}:${to}`;
+      const ratio = kind === 'price' && from > 0 ? Math.abs(to - from) / from : 0;
+      if (!rows.has(key)) rows.set(key, { kind, from, to, names: [], ratio, big: ratio >= BIG_CHANGE });
+      rows.get(key).names.push(u.variant || u.code);
+    };
+    for (const u of changed) if (u[store] && stockChanged(u, draft)) add(u, 'stock', parseStock(draft[u.key].stock));
+    for (const u of changed) if (priceChanged(u, draft, store)) add(u, 'price', parsePrice(draft[u.key][store]));
+    return { store, changes: [...rows.values()] };
+  });
 }
 
 /**
@@ -120,13 +129,6 @@ export function toItems(units, draft, fresh = []) {
     if (stockChanged(u, draft)) item.stock = parseStock(draft[u.key].stock);
     return item;
   });
-}
-
-/** Değişikliklerin gideceği mağazalar (stok, değeri zaten aynı olan mağazaya gitmez). */
-export function targetStores(units, draft) {
-  return STORE_IDS.filter((s) => units.some((u) => u[s] && (
-    priceChanged(u, draft, s) || (stockChanged(u, draft) && parseStock(draft[u.key].stock) !== u[s].stock)
-  )));
 }
 
 /** "Bu arada değişmiş" satırları. */
